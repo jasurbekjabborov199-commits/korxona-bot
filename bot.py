@@ -3,6 +3,7 @@ import os
 import logging
 from datetime import datetime, date
 import asyncpg
+from aiohttp import web
 from dotenv import load_dotenv
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import CommandStart, Command
@@ -220,6 +221,30 @@ async def today_report(message: types.Message):
     await message.answer("\n".join(lines), parse_mode="HTML")
 
 
+# Ombor qoldig'ini ko'rish
+@dp.message(F.text == "📦 Ombor qoldig'i")
+async def warehouse_stock(message: types.Message):
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT i.name, i.unit, COALESCE(SUM(sb.quantity), 0) AS total_qty
+            FROM items i
+            LEFT JOIN stock_balances sb ON i.id = sb.item_id
+            GROUP BY i.id, i.name, i.unit
+            ORDER BY i.name ASC
+            """
+        )
+
+    if not rows:
+        await message.answer("📦 Omborda hali mahsulotlar ro'yxati kiritilmagan.")
+        return
+
+    lines = ["📦 <b>Ombor qoldig'i:</b>\n"]
+    for r in rows:
+        lines.append(f"• {r['name']}: <b>{r['total_qty']} {r['unit']}</b>")
+    await message.answer("\n".join(lines), parse_mode="HTML")
+
+
 # Yangi xodim qo'shish komandasi: /add_emp Ism | Telefon | TG_ID | Lavozim | Stavka_turi | Narx
 @dp.message(Command("add_emp"))
 async def add_employee_cmd(message: types.Message):
@@ -242,7 +267,7 @@ async def add_employee_cmd(message: types.Message):
                 float(rate),
             )
         await message.answer(f"✅ Xodim <b>{full_name}</b> bazaga qo'shildi!", parse_mode="HTML")
-    except Exception as e:
+    except Exception:
         await message.answer(
             "❌ Format xato. Namuna:\n"
             "<code>/add_emp Ali Valiyev | 998901234567 | 555666777 | worker | hourly | 25000</code>",
@@ -250,11 +275,27 @@ async def add_employee_cmd(message: types.Message):
         )
 
 
+# Render Free Web Service uchun health-check server
+async def health_check(request):
+    return web.Response(text="Bot ishlamoqda!")
+
+
+async def start_web_server():
+    app = web.Application()
+    app.router.add_get("/", health_check)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.environ.get("PORT", 10000))
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+
+
 async def main():
     await init_db()
+    await start_web_server()
     await dp.start_polling(bot)
 
 
 if __name__ == "__main__":
     asyncio.run(main())
-              
+    
