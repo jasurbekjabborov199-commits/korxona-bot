@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Korxona ERP — Boshqaruv Paneli</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+
+  <!-- LOGIN EKRANI -->
+  <div id="loginBox" class="fixed inset-0 bg-slate-950 flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+      <div class="text-center mb-5">
+        <div class="text-3xl mb-2">🏭</div>
+        <h1 class="text-xl font-bold text-white">Korxona ERP Tizimi</h1>
+        <p class="text-xs text-slate-400 mt-1">Kirish uchun Admin Telegram ID (yoki PIN) kiriting</p>
+      </div>
+      <input id="pinInput" type="password" placeholder="Admin ID / PIN"
+        class="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500 mb-3" />
+      <button onclick="login()"
+        class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold text-white transition">
+        Tizimga kirish
+      </button>
+      <p id="loginErr" class="text-rose-400 text-xs mt-2 text-center hidden"></p>
+    </div>
+  </div>
+
+  <!-- ASOSIY PANEL -->
+  <div id="app" class="hidden max-w-6xl mx-auto p-4 md:p-6">
+    <!-- HEADER -->
+    <header class="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-slate-800">
+      <div>
+        <h1 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2">
+          <span>🏭</span> Korxona Boshqaruv Paneli
+        </h1>
+        <p class="text-xs text-slate-400">Real vaqt rejimida HR, Davomat, Ombor va Ishlab chiqarish</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="loadData()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium">
+          🔄 Yangilash
+        </button>
+        <button onclick="logout()" class="px-3 py-2 rounded-lg bg-rose-950 text-rose-300 hover:bg-rose-900 text-xs font-medium">
+          Chiqish
+        </button>
+      </div>
+    </header>
+
+    <!-- KPI KARTALAR -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 my-5">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Faol xodimlar</p>
+        <p id="kpiTotalEmp" class="text-2xl font-bold text-white mt-1">0</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Bugun ishga kelgan</p>
+        <p id="kpiPresentEmp" class="text-2xl font-bold text-emerald-400 mt-1">0</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Ombor nomenklaturasi</p>
+        <p id="kpiItems" class="text-2xl font-bold text-sky-400 mt-1">0</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Kam qolgan zaxira</p>
+        <p id="kpiLowStock" class="text-2xl font-bold text-amber-400 mt-1">0</p>
+      </div>
+    </div>
+
+    <!-- TAB TUGMALARI -->
+    <div class="flex flex-wrap gap-2 mb-5">
+      <button onclick="switchTab('warehouse')" id="tabBtn-warehouse"
+        class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-emerald-600 text-white">
+        📦 Ombor va Ishlab chiqarish
+      </button>
+      <button onclick="switchTab('hr')" id="tabBtn-hr"
+        class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300">
+        👥 Xodimlar va Davomat
+      </button>
+    </div>
+
+    <!-- 1. OMBOR VA ISHLAB CHIQARISH TAB -->
+    <div id="tab-warehouse" class="space-y-6">
+      <!-- Tezkor amallar formalari -->
+      <div class="grid md:grid-cols-2 gap-4">
+        <!-- Omborga kirim -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <h2 class="font-semibold text-white mb-3">📥 Omborga kirim qilish</h2>
+          <div class="space-y-2.5">
+            <select id="inItem" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm"></select>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="inQty" type="number" step="any" placeholder="Miqdor"
+                class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+              <input id="inPrice" type="number" step="any" placeholder="1 birlik narxi (so'm)"
+                class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+            </div>
+            <button onclick="submitStockIn()"
+              class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 font-medium text-sm">
+              Kirimni saqlash
+            </button>
+          </div>
+        </div>
+
+        <!-- Ishlab chiqarish -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <h2 class="font-semibold text-white mb-3">🏭 Ishlab chiqarish (BOM avtomat yechadi)</h2>
+          <div class="space-y-2.5">
+            <select id="prodItem" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm"></select>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="prodQty" type="number" step="any" placeholder="Tayyor miqdor"
+                class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+              <input id="prodDefect" type="number" step="any" placeholder="Brakk (ixtiyoriy)"
+                class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+            </div>
+            <button onclick="submitProduce()"
+              class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-medium text-sm">
+              Ishlab chiqarishni qayd etish
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ombor qoldig'i jadvali -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 overflow-x-auto">
+        <h2 class="font-semibold text-white mb-3">📊 Joriy ombor qoldig'i</h2>
+        <table class="w-full text-left text-sm">
+          <thead class="text-xs text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2 pr-3">Artikul</th>
+              <th class="py-2 pr-3">Nomi</th>
+              <th class="py-2 pr-3">Turi</th>
+              <th class="py-2 pr-3">Qoldiq</th>
+              <th class="py-2">Holat</th>
+            </tr>
+          </thead>
+          <tbody id="stockTable" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+
+      <!-- Yangi mahsulot va retseptura -->
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <h2 class="font-semibold text-white mb-3">➕ Katalogga yangi mahsulot/xomashyo</h2>
+          <div class="space-y-2.5">
+            <div class="grid grid-cols-2 gap-2">
+              <input id="newSku" placeholder="Artikul (XM-02)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+              <select id="newType" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm">
+                <option value="raw_material">Xomashyo</option>
+                <option value="finished">Tayyor mahsulot</option>
+                <option value="semi_finished">Yarim tayyor</option>
+              </select>
+            </div>
+            <input id="newName" placeholder="Mahsulot nomi" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+            <div class="grid grid-cols-2 gap-2">
+              <input id="newUnit" placeholder="O'lchov (kg, dona, l)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+              <input id="newAlert" type="number" placeholder="Min. ogohlantirish" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+            </div>
+            <button onclick="submitNewItem()" class="w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 font-medium text-sm">
+              Katalogga qo'shish
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <h2 class="font-semibold text-white mb-3">🔗 Retseptura (BOM) biriktirish</h2>
+          <div class="space-y-2.5">
+            <select id="bomFin" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm"></select>
+            <select id="bomMat" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm"></select>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="bomQty" type="number" step="any" placeholder="1 birlikka sarf" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+              <input id="bomWaste" type="number" step="any" placeholder="Yo'qotish % (masalan 2)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+            </div>
+            <button onclick="submitBom()" class="w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 font-medium text-sm">
+              Retsepturani saqlash
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Oxirgi ishlab chiqarish partiyalari -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 overflow-x-auto">
+        <h2 class="font-semibold text-white mb-3">🧾 Oxirgi ishlab chiqarish partiyalari</h2>
+        <table class="w-full text-left text-sm">
+          <thead class="text-xs text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2 pr-3">Partiya №</th>
+              <th class="py-2 pr-3">Mahsulot</th>
+              <th class="py-2 pr-3">Tayyor</th>
+              <th class="py-2 pr-3">Brakk</th>
+              <th class="py-2">Vaqt</th>
+            </tr>
+          </thead>
+          <tbody id="ordersTable" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 2. XODIMLAR VA DAVOMAT TAB -->
+    <div id="tab-hr" class="hidden space-y-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <h2 class="font-semibold text-white mb-3">➕ Yangi xodim qo'shish</h2>
+        <div class="grid md:grid-cols-3 gap-2.5">
+          <input id="empName" placeholder="F.I.Sh (Ali Valiyev)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+          <input id="empPhone" placeholder="Telefon (998901234567)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+          <input id="empTg" type="number" placeholder="Telegram ID" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+          <select id="empRole" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm">
+            <option value="worker">Ishchi (worker)</option>
+            <option value="storekeeper">Omborchi (storekeeper)</option>
+            <option value="manager">Boshqaruvchi (manager)</option>
+            <option value="admin">Admin</option>
+          </select>
+          <select id="empSalType" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm">
+            <option value="hourly">Soatbay (hourly)</option>
+            <option value="fixed">Oklad (fixed)</option>
+            <option value="piecework">Ishbay (piecework)</option>
+          </select>
+          <input id="empRate" type="number" placeholder="Stavka (so'm)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+        </div>
+        <button onclick="submitNewEmployee()" class="mt-3 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-medium text-sm">
+          Xodimni bazaga qo'shish
+        </button>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 overflow-x-auto">
+        <h2 class="font-semibold text-white mb-3">📋 Bugungi davomat va xodimlar ro'yxati</h2>
+        <table class="w-full text-left text-sm">
+          <thead class="text-xs text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2 pr-3">Xodim</th>
+              <th class="py-2 pr-3">Lavozim</th>
+              <th class="py-2 pr-3">Keldi</th>
+              <th class="py-2 pr-3">Ketdi</th>
+              <th class="py-2">Stavka</th>
+            </tr>
+          </thead>
+          <tbody id="empTable" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let PIN = localStorage.getItem("erp_pin") || "";
+
+    function login() {
+      PIN = document.getElementById("pinInput").value.trim();
+      if (!PIN) return;
+      loadData(true);
+    }
+
+    function logout() {
+      localStorage.removeItem("erp_pin");
+      location.reload();
+    }
+
+    function switchTab(name) {
+      document.getElementById("tab-warehouse").classList.toggle("hidden", name !== "warehouse");
+      document.getElementById("tab-hr").classList.toggle("hidden", name !== "hr");
+      document.querySelectorAll(".tab-btn").forEach(b => {
+        b.classList.remove("bg-emerald-600", "text-white");
+        b.classList.add("bg-slate-800", "text-slate-300");
+      });
+      const active = document.getElementById("tabBtn-" + name);
+      active.classList.remove("bg-slate-800", "text-slate-300");
+      active.classList.add("bg-emerald-600", "text-white");
+    }
+
+    async function api(url, method = "GET", body = null) {
+      const opts = { method, headers: { "X-Admin-Pin": PIN, "Content-Type": "application/json" } };
+      if (body) opts.body = JSON.stringify(body);
+      const res = await fetch(url, opts);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Xatolik");
+      return data;
+    }
+
+    async function loadData(isLogin = false) {
+      try {
+        const data = await api("/api/overview");
+        localStorage.setItem("erp_pin", PIN);
+        document.getElementById("loginBox").classList.add("hidden");
+        document.getElementById("app").classList.remove("hidden");
+
+        // KPI
+        document.getElementById("kpiTotalEmp").textContent = data.employees.length;
+        document.getElementById("kpiPresentEmp").textContent = data.employees.filter(e => e.check_in).length;
+        document.getElementById("kpiItems").textContent = data.items.length;
+        document.getElementById("kpiLowStock").textContent = data.items.filter(i => i.min_stock_alert > 0 && i.quantity <= i.min_stock_alert).length;
+
+        // Selectlar
+        const allOpts = data.items.map(i => `<option value="${i.id}">[${i.sku}] ${i.name} (${i.quantity} ${i.unit})</option>`).join("");
+        const finOpts = data.items.filter(i => i.item_type !== "raw_material").map(i => `<option value="${i.id}">[${i.sku}] ${i.name}</option>`).join("");
+        const matOpts = data.items.filter(i => i.item_type === "raw_material").map(i => `<option value="${i.id}">[${i.sku}] ${i.name}</option>`).join("");
+        document.getElementById("inItem").innerHTML = allOpts;
+        document.getElementById("prodItem").innerHTML = finOpts || allOpts;
+        document.getElementById("bomFin").innerHTML = finOpts || allOpts;
+        document.getElementById("bomMat").innerHTML = matOpts || allOpts;
+
+        // Ombor jadvali
+        const typeMap = { raw_material: "Xomashyo", finished: "Tayyor", semi_finished: "Yarim tayyor" };
+        document.getElementById("stockTable").innerHTML = data.items.map(i => {
+          const low = i.min_stock_alert > 0 && i.quantity <= i.min_stock_alert;
+          return `<tr>
+            <td class="py-2.5 pr-3 font-mono text-xs text-slate-300">${i.sku}</td>
+            <td class="py-2.5 pr-3 font-medium">${i.name}</td>
+            <td class="py-2.5 pr-3 text-slate-400 text-xs">${typeMap[i.item_type] || i.item_type}</td>
+            <td class="py-2.5 pr-3 font-bold">${i.quantity} ${i.unit}</td>
+            <td class="py-2.5">${low ? '<span class="px-2 py-0.5 rounded bg-amber-950 text-amber-300 text-xs">⚠️ Kam</span>' : '<span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 text-xs">Yetarli</span>'}</td>
+          </tr>`;
+        }).join("") || '<tr><td colspan="5" class="py-4 text-center text-slate-500">Hali mahsulot kiritilmagan</td></tr>';
+
+        // Ishlab chiqarish partiyalari
+        document.getElementById("ordersTable").innerHTML = data.orders.map(o => `<tr>
+          <td class="py-2 pr-3 font-mono text-xs">${o.order_number}</td>
+          <td class="py-2 pr-3 font-medium">${o.item_name}</td>
+          <td class="py-2 pr-3 text-emerald-400 font-semibold">+${o.produced_qty} ${o.unit}</td>
+          <td class="py-2 pr-3 text-rose-400">${o.defect_qty} ${o.unit}</td>
+          <td class="py-2 text-slate-400 text-xs">${o.completed_at}</td>
+        </tr>`).join("") || '<tr><td colspan="5" class="py-4 text-center text-slate-500">Partiyalar yo'q</td></tr>';
+
+        // Xodimlar jadvali
+        document.getElementById("empTable").innerHTML = data.employees.map(e => `<tr>
+          <td class="py-2.5 pr-3 font-medium">${e.full_name}<div class="text-xs text-slate-500">${e.phone}</div></td>
+          <td class="py-2.5 pr-3 text-xs uppercase text-slate-300">${e.role}</td>
+          <td class="py-2.5 pr-3">${e.check_in ? '<span class="text-emerald-400 font-semibold">' + e.check_in + '</span>' : '<span class="text-slate-500">—</span>'}</td>
+          <td class="py-2.5 pr-3">${e.check_out ? '<span class="text-sky-400 font-semibold">' + e.check_out + '</span>' : '<span class="text-slate-500">—</span>'}</td>
+          <td class="py-2.5 text-xs">${e.base_rate.toLocaleString()} (${e.salary_type})</td>
+        </tr>`).join("");
+      } catch (err) {
+        if (isLogin) {
+          const el = document.getElementById("loginErr");
+          el.textContent = err.message;
+          el.classList.remove("hidden");
+        }
+      }
+    }
+
+    async function submitStockIn() {
+      try {
+        await api("/api/stock-in", "POST", {
+          item_id: document.getElementById("inItem").value,
+          quantity: document.getElementById("inQty").value,
+          unit_price: document.getElementById("inPrice").value || 0,
+        });
+        document.getElementById("inQty").value = "";
+        loadData();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function submitProduce() {
+      try {
+        const res = await api("/api/produce", "POST", {
+          finished_item_id: document.getElementById("prodItem").value,
+          produced_qty: document.getElementById("prodQty").value,
+          defect_qty: document.getElementById("prodDefect").value || 0,
+        });
+        alert("Ishlab chiqarish saqlandi: " + res.order_number);
+        document.getElementById("prodQty").value = "";
+        document.getElementById("prodDefect").value = "";
+        loadData();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function submitNewItem() {
+      try {
+        await api("/api/items", "POST", {
+          sku: document.getElementById("newSku").value,
+          name: document.getElementById("newName").value,
+          item_type: document.getElementById("newType").value,
+          unit: document.getElementById("newUnit").value,
+          min_stock_alert: document.getElementById("newAlert").value || 0,
+        });
+        document.getElementById("newSku").value = "";
+        document.getElementById("newName").value = "";
+        loadData();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function submitBom() {
+      try {
+        await api("/api/bom", "POST", {
+          finished_item_id: document.getElementById("bomFin").value,
+          material_item_id: document.getElementById("bomMat").value,
+          quantity_required: document.getElementById("bomQty").value,
+          waste_percent: document.getElementById("bomWaste").value || 0,
+        });
+        alert("Retseptura saqlandi!");
+        loadData();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function submitNewEmployee() {
+      try {
+        await api("/api/employees", "POST", {
+          full_name: document.getElementById("empName").value,
+          phone: document.getElementById("empPhone").value,
+          telegram_id: document.getElementById("empTg").value,
+          role: document.getElementById("empRole").value,
+          salary_type: document.getElementById("empSalType").value,
+          base_rate: document.getElementById("empRate").value || 0,
+        });
+        document.getElementById("empName").value = "";
+        document.getElementById("empPhone").value = "";
+        document.getElementById("empTg").value = "";
+        loadData();
+      } catch (e) { alert(e.message); }
+    }
+
+    if (PIN) loadData();
+  </script>
+</body>
+</html>
