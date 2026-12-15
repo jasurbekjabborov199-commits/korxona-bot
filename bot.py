@@ -41,6 +41,9 @@ def main_menu(role: str) -> ReplyKeyboardMarkup:
             KeyboardButton(text="📋 Bugungi davomat (Rahbar)"),
             KeyboardButton(text="💰 Kassa va Sotuv hisoboti"),
         ])
+        buttons.append([
+            KeyboardButton(text="💵 Oylik hisob-kitob (Rahbar)"),
+        ])
     return ReplyKeyboardMarkup(keyboard=buttons, resize_keyboard=True)
 
 
@@ -85,6 +88,28 @@ async def init_db():
                 payment_method VARCHAR(20) DEFAULT 'naqd',
                 amount NUMERIC(14, 2) NOT NULL,
                 description TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        # Ishlab chiqarish partiyasiga ishchi (ishbay uchun) ustuni
+        await conn.execute(
+            """
+            ALTER TABLE production_orders
+            ADD COLUMN IF NOT EXISTS worker_id INT REFERENCES employees(id)
+            """
+        )
+        # Oylik maosh, avans, mukofot va jarimalar jadvali
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS payroll_transactions (
+                id SERIAL PRIMARY KEY,
+                employee_id INT REFERENCES employees(id) ON DELETE CASCADE,
+                period_month VARCHAR(7) NOT NULL,
+                tx_type VARCHAR(20) NOT NULL,
+                amount NUMERIC(14, 2) NOT NULL,
+                payment_method VARCHAR(20) DEFAULT 'naqd',
+                note TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """
@@ -143,6 +168,114 @@ async def calc_unit_cost(conn, item_id: int) -> float:
         item_id,
     )
     return float(direct_price or 0)
+
+
+async def compute_payroll(conn, period_month: str):
+    """Berilgan oy (YYYY-MM) uchun barcha faol xodimlarning oylik maoshini hisoblaydi."""
+    year_str, month_str = period_month.split("-")
+    year_num = int(year_str)
+    month_num = int(month_str)
+
+    employees = await conn.fetch(
+        """
+        SELECT id, full_name, phone, role, salary_type, base_rate
+        FROM employees
+        WHERE is_active = TRUE
+        ORDER BY id ASC
+        """
+    )
+
+    payroll_rows = []
+    for emp in employees:
+        emp_id = emp["id"]
+        s_type = emp["salary_type"]
+        rate = float(emp["base_rate"] or 0)
+
+        att = await conn.fetchrow(
+            """
+            SELECT COUNT(*) AS days_count,
+                   COALESCE(SUM(worked_minutes), 0) AS total_mins
+            FROM attendance_logs
+            WHERE employee_id = $1
+              AND EXTRACT(YEAR FROM work_date) = $2
+              AND EXTRACT(MONTH FROM work_date) = $3
+            """,
+            emp_id,
+            year_num,
+            month_num,
+        )
+        days_count = int(att["days_count"] or 0)
+        total_mins = int(att["total_mins"] or 0)
+        worked_hours = round(total_mins / 60.0, 2)
+
+        produced_units = await conn.fetchval(
+            """
+            SELECT COALESCE(SUM(produced_qty), 0)
+            FROM production_orders
+            WHERE worker_id = $1
+              AND EXTRACT(YEAR FROM completed_at) = $2
+              AND EXTRACT(MONTH FROM completed_at) = $3
+            """,
+            emp_id,
+            year_num,
+            month_num,
+        )
+        produced_units = float(produced_units or 0)
+
+        if s_type == "hourly":
+            base_earned = round((total_mins / 60.0) * rate, 2)
+            work_summary = f"{worked_hours} soat ({days_count} kun)"
+        elif s_type == "fixed":
+            # 26 ish kuni standarti bo'yicha mutanosib hisoblash
+            base_earned = round((rate / 26.0) * days_count, 2) if days_count > 0 else 0.0
+            work_summary = f"{days_count} / 26 kun"
+        elif s_type == "piecework":
+            base_earned = round(produced_units * rate, 2)
+            work_summary = f"{produced_units:g} birlik mahsulot"
+        else:
+            base_earned = 0.0
+            work_summary = f"{days_count} kun"
+
+        txs = await conn.fetch(
+            """
+            SELECT tx_type, COALESCE(SUM(amount), 0) AS total
+            FROM payroll_transactions
+            WHERE employee_id = $1 AND period_month = $2
+            GROUP BY tx_type
+            """,
+            emp_id,
+            period_month,
+        )
+        tx_map = {t["tx_type"]: float(t["total"]) for t in txs}
+        bonus = tx_map.get("bonus", 0.0)
+        penalty = tx_map.get("penalty", 0.0)
+        advance = tx_map.get("advance", 0.0)
+        payout = tx_map.get("payout", 0.0)
+
+        net_salary = round(base_earned + bonus - penalty, 2)
+        remaining_due = round(max(0.0, net_salary - advance - payout), 2)
+
+        payroll_rows.append({
+            "employee_id": emp_id,
+            "full_name": emp["full_name"],
+            "phone": emp["phone"],
+            "role": emp["role"],
+            "salary_type": s_type,
+            "base_rate": rate,
+            "days_count": days_count,
+            "worked_hours": worked_hours,
+            "produced_units": produced_units,
+            "work_summary": work_summary,
+            "base_earned": base_earned,
+            "bonus": bonus,
+            "penalty": penalty,
+            "advance": advance,
+            "payout": payout,
+            "net_salary": net_salary,
+            "remaining_due": remaining_due,
+        })
+
+    return payroll_rows
 
 
 # --- TELEGRAM BOT HANDLERLAR ---
@@ -240,28 +373,22 @@ async def my_stats(message: types.Message):
     if not emp:
         return
 
+    period_month = date.today().strftime("%Y-%m")
     async with pool.acquire() as conn:
-        days_count = await conn.fetchval(
-            """
-            SELECT COUNT(*) FROM attendance_logs
-            WHERE employee_id = $1 AND DATE_TRUNC('month', work_date) = DATE_TRUNC('month', CURRENT_DATE)
-            """,
-            emp["id"],
-        )
-        total_mins = await conn.fetchval(
-            """
-            SELECT COALESCE(SUM(worked_minutes), 0) FROM attendance_logs
-            WHERE employee_id = $1 AND DATE_TRUNC('month', work_date) = DATE_TRUNC('month', CURRENT_DATE)
-            """,
-            emp["id"],
-        )
+        rows = await compute_payroll(conn, period_month)
 
-    hours = round(total_mins / 60, 1)
+    me = next((r for r in rows if r["employee_id"] == emp["id"]), None)
+    if not me:
+        return
+
     await message.answer(
-        f"👤 <b>{emp['full_name']}</b> (Joriy oy)\n\n"
-        f"📅 Ishga kelgan kunlar: <b>{days_count} kun</b>\n"
-        f"⏱ Jami ishlagan vaqt: <b>{hours} soat</b>\n"
-        f"💰 Stavka turi: <b>{emp['salary_type']}</b> ({emp['base_rate']:,.0f} so'm)",
+        f"👤 <b>{me['full_name']}</b> ({period_month})\n\n"
+        f"📅 Ish ko'rsatkichi: <b>{me['work_summary']}</b>\n"
+        f"💰 Stavka: <b>{me['base_rate']:,.0f} so'm</b> ({me['salary_type']})\n"
+        f"💵 Asosiy hisoblangan: <b>{me['base_earned']:,.0f} so'm</b>\n"
+        f"🎁 Mukofot: <b>+{me['bonus']:,.0f} so'm</b> | ⚠️ Jarima: <b>-{me['penalty']:,.0f} so'm</b>\n"
+        f"💸 Olingan avans/to'lov: <b>{me['advance'] + me['payout']:,.0f} so'm</b>\n"
+        f"✅ <b>Qo'lga tegadigan qoldiq: {me['remaining_due']:,.0f} so'm</b>",
         parse_mode="HTML",
     )
 
@@ -291,6 +418,31 @@ async def today_report(message: types.Message):
             lines.append(f"✅ {r['full_name']} — {in_t} / {out_t}")
         else:
             lines.append(f"❌ {r['full_name']} — kelmagan")
+
+    await message.answer("\n".join(lines), parse_mode="HTML")
+
+
+@dp.message(F.text == "💵 Oylik hisob-kitob (Rahbar)")
+async def payroll_report_cmd(message: types.Message):
+    emp = await get_employee(message.from_user.id)
+    if not emp or emp["role"] not in ("admin", "manager"):
+        return
+
+    period_month = date.today().strftime("%Y-%m")
+    async with pool.acquire() as conn:
+        rows = await compute_payroll(conn, period_month)
+
+    total_net = sum(r["net_salary"] for r in rows)
+    total_rem = sum(r["remaining_due"] for r in rows)
+
+    lines = [f"💵 <b>OYLIK HISOB-KITOB ({period_month})</b>\n"]
+    for r in rows:
+        lines.append(
+            f"👤 <b>{r['full_name']}</b> ({r['work_summary']})\n"
+            f"   Jami: <b>{r['net_salary']:,.0f}</b> | Avans: {r['advance']:,.0f} | Qoldiq: <b>{r['remaining_due']:,.0f} so'm</b>"
+        )
+    lines.append(f"\n📊 <b>Jami hisoblangan:</b> {total_net:,.0f} so'm")
+    lines.append(f"⏳ <b>To'lanishi kerak qoldiq:</b> {total_rem:,.0f} so'm")
 
     await message.answer("\n".join(lines), parse_mode="HTML")
 
@@ -528,8 +680,8 @@ async def cmd_produce(message: types.Message):
                 order_num = f"PRD-{datetime.now().strftime('%Y%m%d%H%M%S')}"
                 order_id = await conn.fetchval(
                     """
-                    INSERT INTO production_orders (order_number, finished_item_id, planned_qty, produced_qty, defect_qty, status, supervisor_id, started_at, completed_at)
-                    VALUES ($1, $2, $3, $4, $5, 'completed', $6, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                    INSERT INTO production_orders (order_number, finished_item_id, planned_qty, produced_qty, defect_qty, status, supervisor_id, worker_id, started_at, completed_at)
+                    VALUES ($1, $2, $3, $4, $5, 'completed', $6, $6, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                     RETURNING id
                     """,
                     order_num,
@@ -625,6 +777,8 @@ async def api_overview(request: web.Request):
     if not check_auth(request):
         return web.json_response({"error": "Noto'g'ri PIN kod"}, status=401)
 
+    period_month = request.query.get("month") or date.today().strftime("%Y-%m")
+
     async with pool.acquire() as conn:
         employees = await conn.fetch(
             """
@@ -659,9 +813,11 @@ async def api_overview(request: web.Request):
         )
         orders = await conn.fetch(
             """
-            SELECT p.order_number, i.name AS item_name, i.unit, p.produced_qty, p.defect_qty, p.completed_at
+            SELECT p.order_number, i.name AS item_name, i.unit, p.produced_qty, p.defect_qty, p.completed_at,
+                   e.full_name AS worker_name
             FROM production_orders p
             JOIN items i ON p.finished_item_id = i.id
+            LEFT JOIN employees e ON p.worker_id = e.id
             ORDER BY p.id DESC LIMIT 15
             """
         )
@@ -682,6 +838,18 @@ async def api_overview(request: web.Request):
             ORDER BY id DESC LIMIT 25
             """
         )
+        payroll_rows = await compute_payroll(conn, period_month)
+        payroll_txs = await conn.fetch(
+            """
+            SELECT pt.id, e.full_name, pt.period_month, pt.tx_type, pt.amount, pt.payment_method, pt.note, pt.created_at
+            FROM payroll_transactions pt
+            JOIN employees e ON pt.employee_id = e.id
+            WHERE pt.period_month = $1
+            ORDER BY pt.id DESC LIMIT 30
+            """,
+            period_month,
+        )
+
         cash_in = await conn.fetchval("SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE tx_type = 'IN'")
         cash_out = await conn.fetchval("SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE tx_type = 'OUT'")
         total_sales = await conn.fetchval("SELECT COALESCE(SUM(total_amount), 0) FROM sales")
@@ -728,6 +896,7 @@ async def api_overview(request: web.Request):
             "unit": o["unit"],
             "produced_qty": float(o["produced_qty"]),
             "defect_qty": float(o["defect_qty"]),
+            "worker_name": o["worker_name"] or "—",
             "completed_at": o["completed_at"].strftime("%d.%m %H:%M") if o["completed_at"] else "",
         })
 
@@ -762,6 +931,19 @@ async def api_overview(request: web.Request):
             "created_at": c["created_at"].strftime("%d.%m %H:%M") if c["created_at"] else "",
         })
 
+    ptx_list = []
+    for pt in payroll_txs:
+        ptx_list.append({
+            "id": pt["id"],
+            "full_name": pt["full_name"],
+            "period_month": pt["period_month"],
+            "tx_type": pt["tx_type"],
+            "amount": float(pt["amount"]),
+            "payment_method": pt["payment_method"],
+            "note": pt["note"] or "",
+            "created_at": pt["created_at"].strftime("%d.%m %H:%M") if pt["created_at"] else "",
+        })
+
     finance_summary = {
         "cash_balance": float(cash_in) - float(cash_out),
         "cash_in": float(cash_in),
@@ -773,6 +955,7 @@ async def api_overview(request: web.Request):
     }
 
     return web.json_response({
+        "period_month": period_month,
         "employees": emp_list,
         "items": item_list,
         "recipes": rec_list,
@@ -780,6 +963,8 @@ async def api_overview(request: web.Request):
         "sales": sales_list,
         "cash_transactions": cash_list,
         "finance": finance_summary,
+        "payroll": payroll_rows,
+        "payroll_transactions": ptx_list,
     })
 
 
@@ -879,6 +1064,8 @@ async def api_produce(request: web.Request):
         fin_id = int(data["finished_item_id"])
         produced_qty = float(data["produced_qty"])
         defect_qty = float(data.get("defect_qty", 0))
+        worker_raw = data.get("worker_id")
+        worker_id = int(worker_raw) if worker_raw else None
         total_processed = produced_qty + defect_qty
 
         async with pool.acquire() as conn:
@@ -893,8 +1080,8 @@ async def api_produce(request: web.Request):
                 order_num = f"PRD-{datetime.now().strftime('%Y%m%d%H%M%S')}"
                 order_id = await conn.fetchval(
                     """
-                    INSERT INTO production_orders (order_number, finished_item_id, planned_qty, produced_qty, defect_qty, status, started_at, completed_at)
-                    VALUES ($1, $2, $3, $4, $5, 'completed', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                    INSERT INTO production_orders (order_number, finished_item_id, planned_qty, produced_qty, defect_qty, status, worker_id, started_at, completed_at)
+                    VALUES ($1, $2, $3, $4, $5, 'completed', $6, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                     RETURNING id
                     """,
                     order_num,
@@ -902,6 +1089,7 @@ async def api_produce(request: web.Request):
                     total_processed,
                     produced_qty,
                     defect_qty,
+                    worker_id,
                 )
 
                 for r in recipes:
@@ -988,7 +1176,6 @@ async def api_sell(request: web.Request):
                     paid_amount,
                 )
 
-                # Ombordan sotuv chiqimi
                 await conn.execute(
                     """
                     INSERT INTO stock_movements (warehouse_id, item_id, movement_type, quantity, unit_price, reference_type, reference_id)
@@ -1000,7 +1187,6 @@ async def api_sell(request: web.Request):
                     sale_id,
                 )
 
-                # Kassaga kirim (agar nasiya bo'lmasa)
                 if paid_amount > 0:
                     await conn.execute(
                         """
@@ -1089,6 +1275,71 @@ async def api_pay_debt(request: web.Request):
         return web.json_response({"error": str(e)}, status=400)
 
 
+# --- OYLIK MAOSH (PAYROLL) API ---
+async def api_payroll_tx(request: web.Request):
+    if not check_auth(request):
+        return web.json_response({"error": "Ruxsat yo'q"}, status=401)
+    data = await request.json()
+    try:
+        employee_id = int(data["employee_id"])
+        period_month = (data.get("period_month") or date.today().strftime("%Y-%m")).strip()
+        tx_type = data["tx_type"]
+        amount = float(data["amount"])
+        payment_method = data.get("payment_method", "naqd")
+        note = (data.get("note") or "").strip()
+        deduct_cash = bool(data.get("deduct_cash", True))
+
+        if tx_type not in ("advance", "bonus", "penalty", "payout"):
+            return web.json_response({"error": "Noto'g'ri operatsiya turi"}, status=400)
+        if amount <= 0:
+            return web.json_response({"error": "Summa musbat bo'lishi kerak"}, status=400)
+
+        type_names = {
+            "advance": "Avans berildi",
+            "bonus": "Mukofot yozildi",
+            "penalty": "Jarima ushlandi",
+            "payout": "Oylik maosh to'landi",
+        }
+
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                emp_name = await conn.fetchval("SELECT full_name FROM employees WHERE id = $1", employee_id)
+                if not emp_name:
+                    return web.json_response({"error": "Xodim topilmadi"}, status=404)
+
+                await conn.execute(
+                    """
+                    INSERT INTO payroll_transactions (employee_id, period_month, tx_type, amount, payment_method, note)
+                    VALUES ($1, $2, $3, $4, $5, $6)
+                    """,
+                    employee_id,
+                    period_month,
+                    tx_type,
+                    amount,
+                    payment_method,
+                    note,
+                )
+
+                # Agar avans yoki oylik to'lovi bo'lsa va kassa belgilangan bo'lsa, kassadan chiqim yoziladi
+                if tx_type in ("advance", "payout") and deduct_cash:
+                    desc = f"{emp_name} ({period_month}) — {type_names[tx_type]}"
+                    if note:
+                        desc += f" ({note})"
+                    await conn.execute(
+                        """
+                        INSERT INTO cash_transactions (tx_type, category, payment_method, amount, description)
+                        VALUES ('OUT', 'Oylik va avans', $1, $2, $3)
+                        """,
+                        payment_method,
+                        amount,
+                        desc,
+                    )
+
+        return web.json_response({"ok": True})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=400)
+
+
 async def start_web_server():
     app = web.Application()
     app.router.add_get("/", serve_dashboard)
@@ -1101,6 +1352,7 @@ async def start_web_server():
     app.router.add_post("/api/sell", api_sell)
     app.router.add_post("/api/expense", api_expense)
     app.router.add_post("/api/pay-debt", api_pay_debt)
+    app.router.add_post("/api/payroll/tx", api_payroll_tx)
 
     runner = web.AppRunner(app)
     await runner.setup()
