@@ -36,7 +36,7 @@
         <h1 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2">
           <span>🏭</span> Korxona Boshqaruv Paneli
         </h1>
-        <p class="text-xs text-slate-400">Real vaqt rejimida Sotuv, Moliya, Ombor va HR</p>
+        <p class="text-xs text-slate-400">Real vaqt rejimida Sotuv, Kassa, Oylik maosh, Ombor va HR</p>
       </div>
       <div class="flex items-center gap-2">
         <button type="button" onclick="loadData()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium">
@@ -74,6 +74,10 @@
         class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-emerald-600 text-white">
         💰 Sotuv va Kassa
       </button>
+      <button type="button" onclick="switchTab('payroll')" id="tabBtn-payroll"
+        class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300">
+        💵 Oylik maosh (Payroll)
+      </button>
       <button type="button" onclick="switchTab('warehouse')" id="tabBtn-warehouse"
         class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300">
         📦 Ombor va Ishlab chiqarish
@@ -87,7 +91,6 @@
     <!-- 1. SOTUV VA KASSA (MOLIYA) TAB -->
     <div id="tab-finance" class="space-y-6">
       <div class="grid md:grid-cols-2 gap-4">
-        <!-- SOTUV QILISH -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
           <h2 class="font-semibold text-white mb-3">🛒 Yangi sotuv (Ombordan avtomat ayriladi)</h2>
           <div class="space-y-2.5">
@@ -114,7 +117,6 @@
           </div>
         </div>
 
-        <!-- KASSA XARAJAT / KIRIM -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
           <h2 class="font-semibold text-white mb-3">💸 Kassa harakati (Xarajat yoki qo‘shimcha kirim)</h2>
           <div class="space-y-2.5">
@@ -149,7 +151,6 @@
         </div>
       </div>
 
-      <!-- MOLIYA QISQACHA PANEL -->
       <div class="grid grid-cols-3 gap-3">
         <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3 text-center">
           <p class="text-xs text-slate-400">Jami savdo aylanmasi</p>
@@ -165,7 +166,6 @@
         </div>
       </div>
 
-      <!-- SOTUVLAR VA NASIYALAR JADVALI -->
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 overflow-x-auto">
         <h2 class="font-semibold text-white mb-3">🧾 Oxirgi sotuvlar va Sof foyda tahlili</h2>
         <table class="w-full text-left text-sm">
@@ -183,7 +183,6 @@
         </table>
       </div>
 
-      <!-- KASSA TARIXI JADVALI -->
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 overflow-x-auto">
         <h2 class="font-semibold text-white mb-3">📒 Kassa kirim-chiqim daftari</h2>
         <table class="w-full text-left text-sm">
@@ -201,7 +200,106 @@
       </div>
     </div>
 
-    <!-- 2. OMBOR VA ISHLAB CHIQARISH TAB -->
+    <!-- 2. OYLIK MAOSH (PAYROLL) TAB -->
+    <div id="tab-payroll" class="hidden space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="flex items-center gap-3">
+          <label for="payrollMonth" class="text-sm font-medium text-slate-300">📅 Hisob-kitob oyi:</label>
+          <input id="payrollMonth" type="month" onchange="loadData()"
+            class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white" />
+        </div>
+        <button type="button" onclick="exportPayrollCSV()"
+          class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">
+          📥 Excel (CSV) yuklab olish
+        </button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 text-center">
+          <p class="text-xs text-slate-400">Jami hisoblangan oylik</p>
+          <p id="payTotalNet" class="text-base md:text-lg font-bold text-white mt-0.5">0 so‘m</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 text-center">
+          <p class="text-xs text-slate-400">Berilgan avans va to‘lovlar</p>
+          <p id="payTotalPaid" class="text-base md:text-lg font-bold text-sky-400 mt-0.5">0 so‘m</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 text-center">
+          <p class="text-xs text-slate-400">To‘lanishi kerak qoldiq</p>
+          <p id="payTotalRem" class="text-base md:text-lg font-bold text-emerald-400 mt-0.5">0 so‘m</p>
+        </div>
+      </div>
+
+      <!-- AVANS / MUKOFOT / JARIMA KIRITISH -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <h2 class="font-semibold text-white mb-3">💳 Avans, Mukofot yoki Jarima kiritish</h2>
+        <div class="grid md:grid-cols-4 gap-2.5">
+          <select id="payEmpSelect" class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm"></select>
+          <select id="payTxType" class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm">
+            <option value="advance">💸 Avans berish</option>
+            <option value="bonus">🎁 Mukofot (Bonus)</option>
+            <option value="penalty">⚠️ Jarima / Ushlanma</option>
+            <option value="payout">✅ Oylik to‘lovi</option>
+          </select>
+          <input id="payAmount" type="number" step="any" placeholder="Summa (so‘m)"
+            class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+          <select id="payMethod" class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm">
+            <option value="naqd">💵 Naqd kassa</option>
+            <option value="karta">💳 Karta o‘tkazma</option>
+          </select>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 mt-2.5">
+          <input id="payNote" type="text" placeholder="Izoh (masalan: Haftalik avans)"
+            class="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+          <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+            <input id="payDeductCash" type="checkbox" checked class="rounded bg-slate-800 border-slate-600" />
+            Avans/to‘lovni kassadan avtomat yechish
+          </label>
+          <button type="button" onclick="submitPayrollTx()"
+            class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-medium text-sm">
+            Saqlash
+          </button>
+        </div>
+      </div>
+
+      <!-- OYLIK HISOB-KITOB JADVALI -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 overflow-x-auto">
+        <h2 class="font-semibold text-white mb-3">📊 Xodimlar oylik hisob-kitob jadvali</h2>
+        <table class="w-full text-left text-sm">
+          <thead class="text-xs text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2 pr-3">Xodim</th>
+              <th class="py-2 pr-3">Stavka</th>
+              <th class="py-2 pr-3">Ish hajmi</th>
+              <th class="py-2 pr-3">Asosiy</th>
+              <th class="py-2 pr-3">Bonus / Jarima</th>
+              <th class="py-2 pr-3">Avans / To‘langan</th>
+              <th class="py-2 pr-3">Qoldiq</th>
+              <th class="py-2">Amal</th>
+            </tr>
+          </thead>
+          <tbody id="payrollTable" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+
+      <!-- OYLIK OPERATSIYALAR TARIXI -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 overflow-x-auto">
+        <h2 class="font-semibold text-white mb-3">🧾 Avans, Mukofot va To‘lovlar tarixi</h2>
+        <table class="w-full text-left text-sm">
+          <thead class="text-xs text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2 pr-3">Vaqt</th>
+              <th class="py-2 pr-3">Xodim</th>
+              <th class="py-2 pr-3">Turi</th>
+              <th class="py-2 pr-3">Summa</th>
+              <th class="py-2">Izoh</th>
+            </tr>
+          </thead>
+          <tbody id="payrollTxTable" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 3. OMBOR VA ISHLAB CHIQARISH TAB -->
     <div id="tab-warehouse" class="hidden space-y-6">
       <div class="grid md:grid-cols-2 gap-4">
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
@@ -231,6 +329,7 @@
               <input id="prodDefect" type="number" step="any" placeholder="Brakk (ixtiyoriy)"
                 class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
             </div>
+            <select id="prodWorker" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm"></select>
             <button type="button" onclick="submitProduce()"
               class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-medium text-sm">
               Ishlab chiqarishni qayd etish
@@ -303,6 +402,7 @@
               <th class="py-2 pr-3">Mahsulot</th>
               <th class="py-2 pr-3">Tayyor</th>
               <th class="py-2 pr-3">Brakk</th>
+              <th class="py-2 pr-3">Mas’ul ishchi</th>
               <th class="py-2">Vaqt</th>
             </tr>
           </thead>
@@ -311,7 +411,7 @@
       </div>
     </div>
 
-    <!-- 3. XODIMLAR VA DAVOMAT TAB -->
+    <!-- 4. XODIMLAR VA DAVOMAT TAB -->
     <div id="tab-hr" class="hidden space-y-6">
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
         <h2 class="font-semibold text-white mb-3">➕ Yangi xodim qo‘shish</h2>
@@ -358,6 +458,11 @@
   <script>
     const urlParams = new URLSearchParams(window.location.search);
     let PIN = urlParams.get("pin") || localStorage.getItem("erp_pin") || "";
+    let LAST_PAYROLL = [];
+
+    const nowDate = new Date();
+    const defaultMonth = nowDate.getFullYear() + "-" + String(nowDate.getMonth() + 1).padStart(2, "0");
+    document.getElementById("payrollMonth").value = defaultMonth;
 
     function fmt(n) {
       return Math.round(Number(n || 0)).toLocaleString("ru-RU") + " so‘m";
@@ -386,7 +491,7 @@
     }
 
     function switchTab(name) {
-      ["finance", "warehouse", "hr"].forEach(t => {
+      ["finance", "payroll", "warehouse", "hr"].forEach(t => {
         document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
         const btn = document.getElementById("tabBtn-" + t);
         btn.classList.remove("bg-emerald-600", "text-white");
@@ -418,7 +523,8 @@
         st.classList.remove("hidden");
       }
       try {
-        const data = await api("/api/overview");
+        const selectedMonth = document.getElementById("payrollMonth").value || defaultMonth;
+        const data = await api("/api/overview?month=" + encodeURIComponent(selectedMonth));
         localStorage.setItem("erp_pin", PIN);
         document.getElementById("loginBox").classList.add("hidden");
         document.getElementById("app").classList.remove("hidden");
@@ -444,6 +550,11 @@
         document.getElementById("bomFin").innerHTML = finOpts || allOpts;
         document.getElementById("bomMat").innerHTML = matOpts || allOpts;
 
+        const empOpts = data.employees.map(e => `<option value="${e.id}">${e.full_name} (${e.role})</option>`).join("");
+        document.getElementById("payEmpSelect").innerHTML = empOpts;
+        document.getElementById("prodWorker").innerHTML = `<option value="">👷 Ishchi tanlash (ishbay uchun ixtiyoriy)</option>` + empOpts;
+
+        // Sotuvlar jadvali
         document.getElementById("salesTable").innerHTML = (data.sales || []).map(s => {
           const isDebt = s.debt_amount > 0;
           const badge = isDebt
@@ -460,6 +571,7 @@
           </tr>`;
         }).join("") || `<tr><td colspan="6" class="py-4 text-center text-slate-500">Hali sotuv amalga oshirilmagan</td></tr>`;
 
+        // Kassa jadvali
         document.getElementById("cashTable").innerHTML = (data.cash_transactions || []).map(c => {
           const isIn = c.tx_type === "IN";
           return `<tr>
@@ -471,6 +583,46 @@
           </tr>`;
         }).join("") || `<tr><td colspan="5" class="py-4 text-center text-slate-500">Kassa yozuvlari mavjud emas</td></tr>`;
 
+        // Payroll jadvali
+        LAST_PAYROLL = data.payroll || [];
+        const totalNet = LAST_PAYROLL.reduce((s, r) => s + r.net_salary, 0);
+        const totalPaid = LAST_PAYROLL.reduce((s, r) => s + r.advance + r.payout, 0);
+        const totalRem = LAST_PAYROLL.reduce((s, r) => s + r.remaining_due, 0);
+
+        document.getElementById("payTotalNet").textContent = fmt(totalNet);
+        document.getElementById("payTotalPaid").textContent = fmt(totalPaid);
+        document.getElementById("payTotalRem").textContent = fmt(totalRem);
+
+        const salTypeNames = { hourly: "Soatbay", fixed: "Oklad", piecework: "Ishbay" };
+        document.getElementById("payrollTable").innerHTML = LAST_PAYROLL.map(r => {
+          const payBtn = r.remaining_due > 0
+            ? `<button type="button" onclick="quickPayout(${r.employee_id}, ${r.remaining_due})" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium">To‘lash</button>`
+            : `<span class="text-xs text-slate-500">✅ Yopilgan</span>`;
+          return `<tr>
+            <td class="py-2.5 pr-3 font-medium">${r.full_name}<div class="text-xs text-slate-500">${r.role}</div></td>
+            <td class="py-2.5 pr-3 text-xs">${salTypeNames[r.salary_type] || r.salary_type}<div class="text-slate-400">${r.base_rate.toLocaleString()}</div></td>
+            <td class="py-2.5 pr-3 text-xs font-medium text-slate-200">${r.work_summary}</td>
+            <td class="py-2.5 pr-3 font-semibold">${fmt(r.base_earned)}</td>
+            <td class="py-2.5 pr-3 text-xs">
+              <span class="text-emerald-400">+${Math.round(r.bonus).toLocaleString()}</span> /
+              <span class="text-rose-400">-${Math.round(r.penalty).toLocaleString()}</span>
+            </td>
+            <td class="py-2.5 pr-3 text-xs text-sky-400">${fmt(r.advance + r.payout)}</td>
+            <td class="py-2.5 pr-3 font-bold text-emerald-400">${fmt(r.remaining_due)}</td>
+            <td class="py-2.5">${payBtn}</td>
+          </tr>`;
+        }).join("") || `<tr><td colspan="8" class="py-4 text-center text-slate-500">Xodimlar mavjud emas</td></tr>`;
+
+        const ptxLabels = { advance: "💸 Avans", bonus: "🎁 Mukofot", penalty: "⚠️ Jarima", payout: "✅ Oylik to‘lovi" };
+        document.getElementById("payrollTxTable").innerHTML = (data.payroll_transactions || []).map(pt => `<tr>
+          <td class="py-2 pr-3 text-xs text-slate-400">${pt.created_at}</td>
+          <td class="py-2 pr-3 font-medium">${pt.full_name}</td>
+          <td class="py-2 pr-3 text-xs">${ptxLabels[pt.tx_type] || pt.tx_type}</td>
+          <td class="py-2 pr-3 font-semibold">${fmt(pt.amount)}</td>
+          <td class="py-2 text-xs text-slate-400">${pt.note || "—"}</td>
+        </tr>`).join("") || `<tr><td colspan="5" class="py-4 text-center text-slate-500">Ushbu oy uchun avans yoki to‘lovlar mavjud emas</td></tr>`;
+
+        // Ombor jadvali
         const typeMap = { raw_material: "Xomashyo", finished: "Tayyor", semi_finished: "Yarim tayyor" };
         document.getElementById("stockTable").innerHTML = data.items.map(i => {
           const low = i.min_stock_alert > 0 && i.quantity <= i.min_stock_alert;
@@ -483,14 +635,17 @@
           </tr>`;
         }).join("") || `<tr><td colspan="5" class="py-4 text-center text-slate-500">Hali mahsulot kiritilmagan</td></tr>`;
 
+        // Partiyalar jadvali
         document.getElementById("ordersTable").innerHTML = data.orders.map(o => `<tr>
           <td class="py-2 pr-3 font-mono text-xs">${o.order_number}</td>
           <td class="py-2 pr-3 font-medium">${o.item_name}</td>
           <td class="py-2 pr-3 text-emerald-400 font-semibold">+${o.produced_qty} ${o.unit}</td>
           <td class="py-2 pr-3 text-rose-400">${o.defect_qty} ${o.unit}</td>
+          <td class="py-2 pr-3 text-xs text-slate-300">${o.worker_name}</td>
           <td class="py-2 text-slate-400 text-xs">${o.completed_at}</td>
-        </tr>`).join("") || `<tr><td colspan="5" class="py-4 text-center text-slate-500">Partiyalar mavjud emas</td></tr>`;
+        </tr>`).join("") || `<tr><td colspan="6" class="py-4 text-center text-slate-500">Partiyalar mavjud emas</td></tr>`;
 
+        // Xodimlar jadvali
         document.getElementById("empTable").innerHTML = data.employees.map(e => `<tr>
           <td class="py-2.5 pr-3 font-medium">${e.full_name}<div class="text-xs text-slate-500">${e.phone}</div></td>
           <td class="py-2.5 pr-3 text-xs uppercase text-slate-300">${e.role}</td>
@@ -501,6 +656,70 @@
       } catch (err) {
         showErr(err.message);
       }
+    }
+
+    async function submitPayrollTx() {
+      try {
+        await api("/api/payroll/tx", "POST", {
+          employee_id: document.getElementById("payEmpSelect").value,
+          period_month: document.getElementById("payrollMonth").value || defaultMonth,
+          tx_type: document.getElementById("payTxType").value,
+          amount: document.getElementById("payAmount").value,
+          payment_method: document.getElementById("payMethod").value,
+          note: document.getElementById("payNote").value,
+          deduct_cash: document.getElementById("payDeductCash").checked,
+        });
+        document.getElementById("payAmount").value = "";
+        document.getElementById("payNote").value = "";
+        loadData();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function quickPayout(empId, remAmount) {
+      if (!confirm("Xodimning qolgan " + fmt(remAmount) + " oyligini to‘lab, kassadan yechaymi?")) return;
+      try {
+        await api("/api/payroll/tx", "POST", {
+          employee_id: empId,
+          period_month: document.getElementById("payrollMonth").value || defaultMonth,
+          tx_type: "payout",
+          amount: remAmount,
+          payment_method: "naqd",
+          note: "Oylik yakuniy to‘lov",
+          deduct_cash: true,
+        });
+        loadData();
+      } catch (e) { alert(e.message); }
+    }
+
+    function exportPayrollCSV() {
+      if (!LAST_PAYROLL.length) {
+        alert("Yuklab olish uchun ma’lumot mavjud emas.");
+        return;
+      }
+      const m = document.getElementById("payrollMonth").value || defaultMonth;
+      const headers = ["Xodim", "Telefon", "Lavozim", "Stavka turi", "Stavka", "Ish hajmi", "Asosiy ish haqi", "Mukofot", "Jarima", "Avans", "To'langan", "Qoldiq"];
+      const rows = LAST_PAYROLL.map(r => [
+        r.full_name,
+        r.phone,
+        r.role,
+        r.salary_type,
+        r.base_rate,
+        r.work_summary,
+        r.base_earned,
+        r.bonus,
+        r.penalty,
+        r.advance,
+        r.payout,
+        r.remaining_due
+      ]);
+      const csvContent = "\uFEFF" + [headers, ...rows]
+        .map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(";"))
+        .join("\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `oylik_hisobot_${m}.csv`;
+      link.click();
     }
 
     async function submitSell() {
@@ -561,6 +780,7 @@
           finished_item_id: document.getElementById("prodItem").value,
           produced_qty: document.getElementById("prodQty").value,
           defect_qty: document.getElementById("prodDefect").value || 0,
+          worker_id: document.getElementById("prodWorker").value || null,
         });
         alert("Ishlab chiqarish saqlandi: " + res.order_number);
         document.getElementById("prodQty").value = "";
