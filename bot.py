@@ -153,13 +153,9 @@ async def cmd_start(message: types.Message):
 
     if not emp:
         await message.answer(
-            f"Assalomu alaykum, {message.from_user.full_name}!
-
-"
-            f"Siz hali korxona bazasiga kiritilmagansiz.
-"
-            f"Rahbarga ushbu Telegram ID raqamingizni yuboring:
-"
+            f"Assalomu alaykum, {message.from_user.full_name}!\n\n"
+            f"Siz hali korxona bazasiga kiritilmagansiz.\n"
+            f"Rahbarga ushbu Telegram ID raqamingizni yuboring:\n"
             f"<code>{tg_id}</code>",
             parse_mode="HTML",
         )
@@ -170,11 +166,8 @@ async def cmd_start(message: types.Message):
         return
 
     await message.answer(
-        f"Xush kelibsiz, <b>{emp['full_name']}</b>!
-"
-        f"Lavozim: <b>{emp['role'].upper()}</b>
-
-"
+        f"Xush kelibsiz, <b>{emp['full_name']}</b>!\n"
+        f"Lavozim: <b>{emp['role'].upper()}</b>\n\n"
         f"Kerakli bo'limni tanlang:",
         reply_markup=main_menu(emp["role"]),
         parse_mode="HTML",
@@ -212,8 +205,7 @@ async def handle_location(message: types.Message):
                 f"In GPS: {lat:.5f}, {lon:.5f}",
             )
             await message.answer(
-                f"🟢 <b>Ishga kelish qayd etildi!</b>
-"
+                f"🟢 <b>Ishga kelish qayd etildi!</b>\n"
                 f"Vaqt: <b>{now.strftime('%H:%M')}</b>",
                 parse_mode="HTML",
             )
@@ -233,10 +225,8 @@ async def handle_location(message: types.Message):
             )
             hours, mins = divmod(worked or 0, 60)
             await message.answer(
-                f"🔴 <b>Ishdan ketish qayd etildi!</b>
-"
-                f"Chiqish vaqti: <b>{now.strftime('%H:%M')}</b>
-"
+                f"🔴 <b>Ishdan ketish qayd etildi!</b>\n"
+                f"Chiqish vaqti: <b>{now.strftime('%H:%M')}</b>\n"
                 f"Bugungi sof ish vaqti: <b>{hours} soat {mins} daqiqa</b>",
                 parse_mode="HTML",
             )
@@ -268,13 +258,9 @@ async def my_stats(message: types.Message):
 
     hours = round(total_mins / 60, 1)
     await message.answer(
-        f"👤 <b>{emp['full_name']}</b> (Joriy oy)
-
-"
-        f"📅 Ishga kelgan kunlar: <b>{days_count} kun</b>
-"
-        f"⏱ Jami ishlagan vaqt: <b>{hours} soat</b>
-"
+        f"👤 <b>{emp['full_name']}</b> (Joriy oy)\n\n"
+        f"📅 Ishga kelgan kunlar: <b>{days_count} kun</b>\n"
+        f"⏱ Jami ishlagan vaqt: <b>{hours} soat</b>\n"
         f"💰 Stavka turi: <b>{emp['salary_type']}</b> ({emp['base_rate']:,.0f} so'm)",
         parse_mode="HTML",
     )
@@ -297,8 +283,7 @@ async def today_report(message: types.Message):
             """
         )
 
-    lines = [f"📋 <b>Bugungi davomat ({date.today().strftime('%d.%m.%Y')}):</b>
-"]
+    lines = [f"📋 <b>Bugungi davomat ({date.today().strftime('%d.%m.%Y')}):</b>\n"]
     for r in rows:
         if r["check_in"]:
             in_t = r["check_in"].strftime("%H:%M")
@@ -307,8 +292,7 @@ async def today_report(message: types.Message):
         else:
             lines.append(f"❌ {r['full_name']} — kelmagan")
 
-    await message.answer("
-".join(lines), parse_mode="HTML")
+    await message.answer("\n".join(lines), parse_mode="HTML")
 
 
 @dp.message(F.text == "💰 Kassa va Sotuv hisoboti")
@@ -327,19 +311,12 @@ async def finance_report_cmd(message: types.Message):
     balance = float(cash_in) - float(cash_out)
     net_profit = float(gross_profit) - float(cash_out)
     await message.answer(
-        f"💰 <b>MOLIYA VA KASSA HOLATI</b>
-
-"
-        f"💵 Kassadagi qoldiq: <b>{balance:,.0f} so'm</b>
-"
-        f"🛒 Jami sotuvlar: <b>{float(total_sales):,.0f} so'm</b>
-"
-        f"📈 Yalpi foyda (sotuv - tannarx): <b>{float(gross_profit):,.0f} so'm</b>
-"
-        f"📉 Jami xarajatlar: <b>{float(cash_out):,.0f} so'm</b>
-"
-        f"💎 Sof foyda: <b>{net_profit:,.0f} so'm</b>
-"
+        f"💰 <b>MOLIYA VA KASSA HOLATI</b>\n\n"
+        f"💵 Kassadagi qoldiq: <b>{balance:,.0f} so'm</b>\n"
+        f"🛒 Jami sotuvlar: <b>{float(total_sales):,.0f} so'm</b>\n"
+        f"📈 Yalpi foyda (sotuv - tannarx): <b>{float(gross_profit):,.0f} so'm</b>\n"
+        f"📉 Jami xarajatlar: <b>{float(cash_out):,.0f} so'm</b>\n"
+        f"💎 Sof foyda: <b>{net_profit:,.0f} so'm</b>\n"
         f"⏳ Mijozlar qarzi (Nasiya): <b>{float(total_debt):,.0f} so'm</b>",
         parse_mode="HTML",
     )
@@ -365,8 +342,7 @@ async def warehouse_stock(message: types.Message):
 
     if not rows:
         await message.answer(
-            "📦 Omborda hali mahsulotlar katalogi bo'sh.
-"
+            "📦 Omborda hali mahsulotlar katalogi bo'sh.\n"
             "Qo'shish uchun <b>🏭 Ombor va Ishlab chiqarish</b> tugmasini bosing.",
             parse_mode="HTML",
         )
@@ -377,8 +353,7 @@ async def warehouse_stock(message: types.Message):
         "semi_finished": "⚙️ Yarim tayyor",
         "finished": "✅ Tayyor mahsulot",
     }
-    lines = ["📦 <b>OMBOR QOLDIG'I:</b>
-"]
+    lines = ["📦 <b>OMBOR QOLDIG'I:</b>\n"]
     for r in rows:
         warn = " ⚠️ KAM!" if r["total_qty"] <= r["min_stock_alert"] and r["min_stock_alert"] > 0 else ""
         t_lbl = type_labels.get(r["item_type"], r["item_type"])
@@ -387,8 +362,7 @@ async def warehouse_stock(message: types.Message):
             f"<b>{float(r['total_qty']):g} {r['unit']}</b>{warn}"
         )
 
-    await message.answer("
-".join(lines), parse_mode="HTML")
+    await message.answer("\n".join(lines), parse_mode="HTML")
 
 
 @dp.message(F.text == "🏭 Ombor va Ishlab chiqarish")
@@ -398,32 +372,17 @@ async def warehouse_help(message: types.Message):
         return
 
     text = (
-        "🏭 <b>OMBOR VA ISHLAB CHIQARISH BUYRUQLARI</b>
-
-"
-        "<b>1. Yangi xomashyo yoki mahsulot yaratish:</b>
-"
-        "<code>/add_item ARTIKUL | Nomi | Turi | O'lchov | Min_qoldiq</code>
-"
-        "<i>Namuna:</i>
-"
-        "<code>/add_item XM-01 | Makkajo'xori doni | raw_material | kg | 50</code>
-"
-        "<code>/add_item TM-01 | Popkorn Qadoq 100g | finished | dona | 100</code>
-
-"
-        "<b>2. Omborga kirim qilish:</b>
-"
-        "<code>/kirim XM-01 | 500 | 8500</code>
-
-"
-        "<b>3. Retseptura (BOM) bog'lash:</b>
-"
-        "<code>/bom TM-01 | XM-01 | 0.1 | 2</code>
-
-"
-        "<b>4. Ishlab chiqarishni qayd etish:</b>
-"
+        "🏭 <b>OMBOR VA ISHLAB CHIQARISH BUYRUQLARI</b>\n\n"
+        "<b>1. Yangi xomashyo yoki mahsulot yaratish:</b>\n"
+        "<code>/add_item ARTIKUL | Nomi | Turi | O'lchov | Min_qoldiq</code>\n"
+        "<i>Namuna:</i>\n"
+        "<code>/add_item XM-01 | Makkajo'xori doni | raw_material | kg | 50</code>\n"
+        "<code>/add_item TM-01 | Popkorn Qadoq 100g | finished | dona | 100</code>\n\n"
+        "<b>2. Omborga kirim qilish:</b>\n"
+        "<code>/kirim XM-01 | 500 | 8500</code>\n\n"
+        "<b>3. Retseptura (BOM) bog'lash:</b>\n"
+        "<code>/bom TM-01 | XM-01 | 0.1 | 2</code>\n\n"
+        "<b>4. Ishlab chiqarishni qayd etish:</b>\n"
         "<code>/ishlab_chiqar TM-01 | 200 | 3</code>"
     )
     await message.answer(text, parse_mode="HTML")
@@ -486,10 +445,8 @@ async def cmd_stock_in(message: types.Message):
                 item["id"],
             )
         await message.answer(
-            f"📥 <b>Kirim qilindi:</b> {item['name']}
-"
-            f"➕ Qo'shildi: <b>{qty:g} {item['unit']}</b>
-"
+            f"📥 <b>Kirim qilindi:</b> {item['name']}\n"
+            f"➕ Qo'shildi: <b>{qty:g} {item['unit']}</b>\n"
             f"📦 Joriy qoldiq: <b>{float(new_bal):g} {item['unit']}</b>",
             parse_mode="HTML",
         )
@@ -524,8 +481,7 @@ async def cmd_add_bom(message: types.Message):
                 float(waste),
             )
         await message.answer(
-            f"🔗 <b>Retseptura saqlandi!</b>
-"
+            f"🔗 <b>Retseptura saqlandi!</b>\n"
             f"1 birlik <b>{fin['name']}</b> uchun → <b>{req_qty} {mat['unit']} {mat['name']}</b> (+{waste}% yo'qotish).",
             parse_mode="HTML",
         )
@@ -613,17 +569,10 @@ async def cmd_produce(message: types.Message):
                     )
 
         report = (
-            f"🏭 <b>Ishlab chiqarish yakunlandi!</b> (<code>{order_num}</code>)
-
-"
-            f"✅ Tayyor mahsulot: <b>{fin['name']} — +{produced_qty:g} {fin['unit']}</b>
-"
-            f"🗑 Brakk: <b>{defect_qty:g} {fin['unit']}</b>
-
-"
-            f"📉 <b>Ombordan avtomat ayrilgan xomashyolar:</b>
-" + "
-".join(deducted_lines)
+            f"🏭 <b>Ishlab chiqarish yakunlandi!</b> (<code>{order_num}</code>)\n\n"
+            f"✅ Tayyor mahsulot: <b>{fin['name']} — +{produced_qty:g} {fin['unit']}</b>\n"
+            f"🗑 Brakk: <b>{defect_qty:g} {fin['unit']}</b>\n\n"
+            f"📉 <b>Ombordan avtomat ayrilgan xomashyolar:</b>\n" + "\n".join(deducted_lines)
         )
         await message.answer(report, parse_mode="HTML")
     except Exception as e:
@@ -653,8 +602,7 @@ async def add_employee_cmd(message: types.Message):
         await message.answer(f"✅ Xodim <b>{full_name}</b> ({role}) bazaga qo'shildi!", parse_mode="HTML")
     except Exception:
         await message.answer(
-            "❌ Format xato. Namuna:
-"
+            "❌ Format xato. Namuna:\n"
             "<code>/add_emp Ali Valiyev | 998901234567 | 555666777 | worker | hourly | 25000</code>",
             parse_mode="HTML",
         )
@@ -1130,7 +1078,7 @@ async def api_pay_debt(request: web.Request):
                 await conn.execute(
                     """
                     INSERT INTO cash_transactions (tx_type, category, payment_method, amount, description)
-                    VALUES ('IN', 'Nasiya qarz to\'lovi', $1, $2, $3)
+                    VALUES ('IN', 'Nasiya qarz tolovi', $1, $2, $3)
                     """,
                     method,
                     debt,
