@@ -329,7 +329,7 @@
           <td class="py-2 pr-3 text-emerald-400 font-semibold">+${o.produced_qty} ${o.unit}</td>
           <td class="py-2 pr-3 text-rose-400">${o.defect_qty} ${o.unit}</td>
           <td class="py-2 text-slate-400 text-xs">${o.completed_at}</td>
-        </tr>`).join("") || '<tr><td colspan="5" class="py-4 text-center text-slate-500">Partiyalar yo'q</td></tr>';
+        </tr>`).join("") || '<tr><td colspan="5" class="py-4 text-center text-slate-500">Partiyalar mavjud emas</td></tr>';
 
         document.getElementById("empTable").innerHTML = data.employees.map(e => `<tr>
           <td class="py-2.5 pr-3 font-medium">${e.full_name}<div class="text-xs text-slate-500">${e.phone}</div></td>
