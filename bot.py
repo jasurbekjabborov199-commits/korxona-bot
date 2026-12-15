@@ -37,7 +37,10 @@ def main_menu(role: str) -> ReplyKeyboardMarkup:
             KeyboardButton(text="🏭 Ombor va Ishlab chiqarish"),
         ])
     if role in ("admin", "manager"):
-        buttons.append([KeyboardButton(text="📋 Bugungi davomat (Rahbar)")])
+        buttons.append([
+            KeyboardButton(text="📋 Bugungi davomat (Rahbar)"),
+            KeyboardButton(text="💰 Kassa va Sotuv hisoboti"),
+        ])
     return ReplyKeyboardMarkup(keyboard=buttons, resize_keyboard=True)
 
 
@@ -51,6 +54,39 @@ async def init_db():
             INSERT INTO warehouses (id, name, location)
             VALUES (1, 'Asosiy ombor', 'Sex')
             ON CONFLICT (id) DO NOTHING
+            """
+        )
+        # Sotuvlar jadvali
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sales (
+                id SERIAL PRIMARY KEY,
+                sale_number VARCHAR(40) UNIQUE NOT NULL,
+                item_id INT REFERENCES items(id),
+                customer_name VARCHAR(150) DEFAULT 'Naqd mijoz',
+                quantity NUMERIC(14, 4) NOT NULL,
+                unit_price NUMERIC(14, 2) NOT NULL,
+                total_amount NUMERIC(14, 2) NOT NULL,
+                cost_amount NUMERIC(14, 2) DEFAULT 0,
+                profit_amount NUMERIC(14, 2) DEFAULT 0,
+                payment_type VARCHAR(20) NOT NULL DEFAULT 'naqd',
+                paid_amount NUMERIC(14, 2) DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        # Kassa kirim-chiqim jadvali
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS cash_transactions (
+                id SERIAL PRIMARY KEY,
+                tx_type VARCHAR(10) NOT NULL,
+                category VARCHAR(60) NOT NULL,
+                payment_method VARCHAR(20) DEFAULT 'naqd',
+                amount NUMERIC(14, 2) NOT NULL,
+                description TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
             """
         )
         if ADMIN_ID:
@@ -76,6 +112,39 @@ async def get_employee(tg_id: int):
         )
 
 
+async def calc_unit_cost(conn, item_id: int) -> float:
+    """BOM retsepturasi va oxirgi xomashyo narxi asosida 1 birlik tannarxni hisoblaydi."""
+    recipes = await conn.fetch(
+        """
+        SELECT b.material_item_id, b.quantity_required, b.waste_percent,
+               COALESCE((
+                   SELECT unit_price FROM stock_movements
+                   WHERE item_id = b.material_item_id AND movement_type = 'IN' AND unit_price > 0
+                   ORDER BY id DESC LIMIT 1
+               ), 0) AS last_price
+        FROM bom_recipes b
+        WHERE b.finished_item_id = $1
+        """,
+        item_id,
+    )
+    if recipes:
+        total_cost = 0.0
+        for r in recipes:
+            qty_with_waste = float(r["quantity_required"]) * (1 + float(r["waste_percent"]) / 100.0)
+            total_cost += qty_with_waste * float(r["last_price"])
+        return round(total_cost, 2)
+
+    direct_price = await conn.fetchval(
+        """
+        SELECT unit_price FROM stock_movements
+        WHERE item_id = $1 AND movement_type = 'IN' AND unit_price > 0
+        ORDER BY id DESC LIMIT 1
+        """,
+        item_id,
+    )
+    return float(direct_price or 0)
+
+
 # --- TELEGRAM BOT HANDLERLAR ---
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message):
@@ -84,9 +153,13 @@ async def cmd_start(message: types.Message):
 
     if not emp:
         await message.answer(
-            f"Assalomu alaykum, {message.from_user.full_name}!\n\n"
-            f"Siz hali korxona bazasiga kiritilmagansiz.\n"
-            f"Rahbarga ushbu Telegram ID raqamingizni yuboring:\n"
+            f"Assalomu alaykum, {message.from_user.full_name}!
+
+"
+            f"Siz hali korxona bazasiga kiritilmagansiz.
+"
+            f"Rahbarga ushbu Telegram ID raqamingizni yuboring:
+"
             f"<code>{tg_id}</code>",
             parse_mode="HTML",
         )
@@ -97,8 +170,11 @@ async def cmd_start(message: types.Message):
         return
 
     await message.answer(
-        f"Xush kelibsiz, <b>{emp['full_name']}</b>!\n"
-        f"Lavozim: <b>{emp['role'].upper()}</b>\n\n"
+        f"Xush kelibsiz, <b>{emp['full_name']}</b>!
+"
+        f"Lavozim: <b>{emp['role'].upper()}</b>
+
+"
         f"Kerakli bo'limni tanlang:",
         reply_markup=main_menu(emp["role"]),
         parse_mode="HTML",
@@ -136,7 +212,8 @@ async def handle_location(message: types.Message):
                 f"In GPS: {lat:.5f}, {lon:.5f}",
             )
             await message.answer(
-                f"🟢 <b>Ishga kelish qayd etildi!</b>\n"
+                f"🟢 <b>Ishga kelish qayd etildi!</b>
+"
                 f"Vaqt: <b>{now.strftime('%H:%M')}</b>",
                 parse_mode="HTML",
             )
@@ -156,8 +233,10 @@ async def handle_location(message: types.Message):
             )
             hours, mins = divmod(worked or 0, 60)
             await message.answer(
-                f"🔴 <b>Ishdan ketish qayd etildi!</b>\n"
-                f"Chiqish vaqti: <b>{now.strftime('%H:%M')}</b>\n"
+                f"🔴 <b>Ishdan ketish qayd etildi!</b>
+"
+                f"Chiqish vaqti: <b>{now.strftime('%H:%M')}</b>
+"
                 f"Bugungi sof ish vaqti: <b>{hours} soat {mins} daqiqa</b>",
                 parse_mode="HTML",
             )
@@ -189,9 +268,13 @@ async def my_stats(message: types.Message):
 
     hours = round(total_mins / 60, 1)
     await message.answer(
-        f"👤 <b>{emp['full_name']}</b> (Joriy oy)\n\n"
-        f"📅 Ishga kelgan kunlar: <b>{days_count} kun</b>\n"
-        f"⏱ Jami ishlagan vaqt: <b>{hours} soat</b>\n"
+        f"👤 <b>{emp['full_name']}</b> (Joriy oy)
+
+"
+        f"📅 Ishga kelgan kunlar: <b>{days_count} kun</b>
+"
+        f"⏱ Jami ishlagan vaqt: <b>{hours} soat</b>
+"
         f"💰 Stavka turi: <b>{emp['salary_type']}</b> ({emp['base_rate']:,.0f} so'm)",
         parse_mode="HTML",
     )
@@ -214,7 +297,8 @@ async def today_report(message: types.Message):
             """
         )
 
-    lines = [f"📋 <b>Bugungi davomat ({date.today().strftime('%d.%m.%Y')}):</b>\n"]
+    lines = [f"📋 <b>Bugungi davomat ({date.today().strftime('%d.%m.%Y')}):</b>
+"]
     for r in rows:
         if r["check_in"]:
             in_t = r["check_in"].strftime("%H:%M")
@@ -223,7 +307,42 @@ async def today_report(message: types.Message):
         else:
             lines.append(f"❌ {r['full_name']} — kelmagan")
 
-    await message.answer("\n".join(lines), parse_mode="HTML")
+    await message.answer("
+".join(lines), parse_mode="HTML")
+
+
+@dp.message(F.text == "💰 Kassa va Sotuv hisoboti")
+async def finance_report_cmd(message: types.Message):
+    emp = await get_employee(message.from_user.id)
+    if not emp or emp["role"] not in ("admin", "manager"):
+        return
+
+    async with pool.acquire() as conn:
+        cash_in = await conn.fetchval("SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE tx_type = 'IN'")
+        cash_out = await conn.fetchval("SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE tx_type = 'OUT'")
+        total_sales = await conn.fetchval("SELECT COALESCE(SUM(total_amount), 0) FROM sales")
+        gross_profit = await conn.fetchval("SELECT COALESCE(SUM(profit_amount), 0) FROM sales")
+        total_debt = await conn.fetchval("SELECT COALESCE(SUM(total_amount - paid_amount), 0) FROM sales WHERE total_amount > paid_amount")
+
+    balance = float(cash_in) - float(cash_out)
+    net_profit = float(gross_profit) - float(cash_out)
+    await message.answer(
+        f"💰 <b>MOLIYA VA KASSA HOLATI</b>
+
+"
+        f"💵 Kassadagi qoldiq: <b>{balance:,.0f} so'm</b>
+"
+        f"🛒 Jami sotuvlar: <b>{float(total_sales):,.0f} so'm</b>
+"
+        f"📈 Yalpi foyda (sotuv - tannarx): <b>{float(gross_profit):,.0f} so'm</b>
+"
+        f"📉 Jami xarajatlar: <b>{float(cash_out):,.0f} so'm</b>
+"
+        f"💎 Sof foyda: <b>{net_profit:,.0f} so'm</b>
+"
+        f"⏳ Mijozlar qarzi (Nasiya): <b>{float(total_debt):,.0f} so'm</b>",
+        parse_mode="HTML",
+    )
 
 
 @dp.message(F.text == "📦 Ombor qoldig'i")
@@ -246,7 +365,8 @@ async def warehouse_stock(message: types.Message):
 
     if not rows:
         await message.answer(
-            "📦 Omborda hali mahsulotlar katalogi bo'sh.\n"
+            "📦 Omborda hali mahsulotlar katalogi bo'sh.
+"
             "Qo'shish uchun <b>🏭 Ombor va Ishlab chiqarish</b> tugmasini bosing.",
             parse_mode="HTML",
         )
@@ -257,7 +377,8 @@ async def warehouse_stock(message: types.Message):
         "semi_finished": "⚙️ Yarim tayyor",
         "finished": "✅ Tayyor mahsulot",
     }
-    lines = ["📦 <b>OMBOR QOLDIG'I:</b>\n"]
+    lines = ["📦 <b>OMBOR QOLDIG'I:</b>
+"]
     for r in rows:
         warn = " ⚠️ KAM!" if r["total_qty"] <= r["min_stock_alert"] and r["min_stock_alert"] > 0 else ""
         t_lbl = type_labels.get(r["item_type"], r["item_type"])
@@ -266,7 +387,8 @@ async def warehouse_stock(message: types.Message):
             f"<b>{float(r['total_qty']):g} {r['unit']}</b>{warn}"
         )
 
-    await message.answer("\n".join(lines), parse_mode="HTML")
+    await message.answer("
+".join(lines), parse_mode="HTML")
 
 
 @dp.message(F.text == "🏭 Ombor va Ishlab chiqarish")
@@ -276,17 +398,32 @@ async def warehouse_help(message: types.Message):
         return
 
     text = (
-        "🏭 <b>OMBOR VA ISHLAB CHIQARISH BUYRUQLARI</b>\n\n"
-        "<b>1. Yangi xomashyo yoki mahsulot yaratish:</b>\n"
-        "<code>/add_item ARTIKUL | Nomi | Turi | O'lchov | Min_qoldiq</code>\n"
-        "<i>Namuna:</i>\n"
-        "<code>/add_item XM-01 | Makkajo'xori doni | raw_material | kg | 50</code>\n"
-        "<code>/add_item TM-01 | Popkorn Qadoq 100g | finished | dona | 100</code>\n\n"
-        "<b>2. Omborga kirim qilish:</b>\n"
-        "<code>/kirim XM-01 | 500 | 8500</code>\n\n"
-        "<b>3. Retseptura (BOM) bog'lash:</b>\n"
-        "<code>/bom TM-01 | XM-01 | 0.1 | 2</code>\n\n"
-        "<b>4. Ishlab chiqarishni qayd etish:</b>\n"
+        "🏭 <b>OMBOR VA ISHLAB CHIQARISH BUYRUQLARI</b>
+
+"
+        "<b>1. Yangi xomashyo yoki mahsulot yaratish:</b>
+"
+        "<code>/add_item ARTIKUL | Nomi | Turi | O'lchov | Min_qoldiq</code>
+"
+        "<i>Namuna:</i>
+"
+        "<code>/add_item XM-01 | Makkajo'xori doni | raw_material | kg | 50</code>
+"
+        "<code>/add_item TM-01 | Popkorn Qadoq 100g | finished | dona | 100</code>
+
+"
+        "<b>2. Omborga kirim qilish:</b>
+"
+        "<code>/kirim XM-01 | 500 | 8500</code>
+
+"
+        "<b>3. Retseptura (BOM) bog'lash:</b>
+"
+        "<code>/bom TM-01 | XM-01 | 0.1 | 2</code>
+
+"
+        "<b>4. Ishlab chiqarishni qayd etish:</b>
+"
         "<code>/ishlab_chiqar TM-01 | 200 | 3</code>"
     )
     await message.answer(text, parse_mode="HTML")
@@ -349,8 +486,10 @@ async def cmd_stock_in(message: types.Message):
                 item["id"],
             )
         await message.answer(
-            f"📥 <b>Kirim qilindi:</b> {item['name']}\n"
-            f"➕ Qo'shildi: <b>{qty:g} {item['unit']}</b>\n"
+            f"📥 <b>Kirim qilindi:</b> {item['name']}
+"
+            f"➕ Qo'shildi: <b>{qty:g} {item['unit']}</b>
+"
             f"📦 Joriy qoldiq: <b>{float(new_bal):g} {item['unit']}</b>",
             parse_mode="HTML",
         )
@@ -385,7 +524,8 @@ async def cmd_add_bom(message: types.Message):
                 float(waste),
             )
         await message.answer(
-            f"🔗 <b>Retseptura saqlandi!</b>\n"
+            f"🔗 <b>Retseptura saqlandi!</b>
+"
             f"1 birlik <b>{fin['name']}</b> uchun → <b>{req_qty} {mat['unit']} {mat['name']}</b> (+{waste}% yo'qotish).",
             parse_mode="HTML",
         )
@@ -473,10 +613,17 @@ async def cmd_produce(message: types.Message):
                     )
 
         report = (
-            f"🏭 <b>Ishlab chiqarish yakunlandi!</b> (<code>{order_num}</code>)\n\n"
-            f"✅ Tayyor mahsulot: <b>{fin['name']} — +{produced_qty:g} {fin['unit']}</b>\n"
-            f"🗑 Brakk: <b>{defect_qty:g} {fin['unit']}</b>\n\n"
-            f"📉 <b>Ombordan avtomat ayrilgan xomashyolar:</b>\n" + "\n".join(deducted_lines)
+            f"🏭 <b>Ishlab chiqarish yakunlandi!</b> (<code>{order_num}</code>)
+
+"
+            f"✅ Tayyor mahsulot: <b>{fin['name']} — +{produced_qty:g} {fin['unit']}</b>
+"
+            f"🗑 Brakk: <b>{defect_qty:g} {fin['unit']}</b>
+
+"
+            f"📉 <b>Ombordan avtomat ayrilgan xomashyolar:</b>
+" + "
+".join(deducted_lines)
         )
         await message.answer(report, parse_mode="HTML")
     except Exception as e:
@@ -506,7 +653,8 @@ async def add_employee_cmd(message: types.Message):
         await message.answer(f"✅ Xodim <b>{full_name}</b> ({role}) bazaga qo'shildi!", parse_mode="HTML")
     except Exception:
         await message.answer(
-            "❌ Format xato. Namuna:\n"
+            "❌ Format xato. Namuna:
+"
             "<code>/add_emp Ali Valiyev | 998901234567 | 555666777 | worker | hourly | 25000</code>",
             parse_mode="HTML",
         )
@@ -569,6 +717,28 @@ async def api_overview(request: web.Request):
             ORDER BY p.id DESC LIMIT 15
             """
         )
+        sales_rows = await conn.fetch(
+            """
+            SELECT s.id, s.sale_number, i.name AS item_name, i.unit, s.customer_name,
+                   s.quantity, s.unit_price, s.total_amount, s.cost_amount, s.profit_amount,
+                   s.payment_type, s.paid_amount, s.created_at
+            FROM sales s
+            JOIN items i ON s.item_id = i.id
+            ORDER BY s.id DESC LIMIT 25
+            """
+        )
+        cash_rows = await conn.fetch(
+            """
+            SELECT id, tx_type, category, payment_method, amount, description, created_at
+            FROM cash_transactions
+            ORDER BY id DESC LIMIT 25
+            """
+        )
+        cash_in = await conn.fetchval("SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE tx_type = 'IN'")
+        cash_out = await conn.fetchval("SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE tx_type = 'OUT'")
+        total_sales = await conn.fetchval("SELECT COALESCE(SUM(total_amount), 0) FROM sales")
+        gross_profit = await conn.fetchval("SELECT COALESCE(SUM(profit_amount), 0) FROM sales")
+        total_debt = await conn.fetchval("SELECT COALESCE(SUM(total_amount - paid_amount), 0) FROM sales WHERE total_amount > paid_amount")
 
     emp_list = []
     for e in employees:
@@ -613,11 +783,55 @@ async def api_overview(request: web.Request):
             "completed_at": o["completed_at"].strftime("%d.%m %H:%M") if o["completed_at"] else "",
         })
 
+    sales_list = []
+    for s in sales_rows:
+        sales_list.append({
+            "id": s["id"],
+            "sale_number": s["sale_number"],
+            "item_name": s["item_name"],
+            "unit": s["unit"],
+            "customer_name": s["customer_name"],
+            "quantity": float(s["quantity"]),
+            "unit_price": float(s["unit_price"]),
+            "total_amount": float(s["total_amount"]),
+            "cost_amount": float(s["cost_amount"]),
+            "profit_amount": float(s["profit_amount"]),
+            "payment_type": s["payment_type"],
+            "paid_amount": float(s["paid_amount"]),
+            "debt_amount": max(0.0, float(s["total_amount"]) - float(s["paid_amount"])),
+            "created_at": s["created_at"].strftime("%d.%m %H:%M") if s["created_at"] else "",
+        })
+
+    cash_list = []
+    for c in cash_rows:
+        cash_list.append({
+            "id": c["id"],
+            "tx_type": c["tx_type"],
+            "category": c["category"],
+            "payment_method": c["payment_method"],
+            "amount": float(c["amount"]),
+            "description": c["description"] or "",
+            "created_at": c["created_at"].strftime("%d.%m %H:%M") if c["created_at"] else "",
+        })
+
+    finance_summary = {
+        "cash_balance": float(cash_in) - float(cash_out),
+        "cash_in": float(cash_in),
+        "cash_out": float(cash_out),
+        "total_sales": float(total_sales),
+        "gross_profit": float(gross_profit),
+        "net_profit": float(gross_profit) - float(cash_out),
+        "total_debt": float(total_debt),
+    }
+
     return web.json_response({
         "employees": emp_list,
         "items": item_list,
         "recipes": rec_list,
         "orders": ord_list,
+        "sales": sales_list,
+        "cash_transactions": cash_list,
+        "finance": finance_summary,
     })
 
 
@@ -770,6 +984,163 @@ async def api_produce(request: web.Request):
         return web.json_response({"error": str(e)}, status=400)
 
 
+# --- SOTUV VA MOLIYA API ---
+async def api_sell(request: web.Request):
+    if not check_auth(request):
+        return web.json_response({"error": "Ruxsat yo'q"}, status=401)
+    data = await request.json()
+    try:
+        item_id = int(data["item_id"])
+        qty = float(data["quantity"])
+        unit_price = float(data["unit_price"])
+        payment_type = data.get("payment_type", "naqd")
+        customer_name = (data.get("customer_name") or "").strip() or "Naqd mijoz"
+
+        if qty <= 0 or unit_price < 0:
+            return web.json_response({"error": "Miqdor va narx musbat bo'lishi kerak"}, status=400)
+
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                item = await conn.fetchrow("SELECT id, name, unit FROM items WHERE id = $1", item_id)
+                if not item:
+                    return web.json_response({"error": "Mahsulot topilmadi"}, status=404)
+
+                avail = await conn.fetchval(
+                    "SELECT COALESCE(SUM(quantity), 0) FROM stock_balances WHERE item_id = $1",
+                    item_id,
+                )
+                if float(avail) < qty:
+                    return web.json_response(
+                        {"error": f"Omborda yetarli qoldiq yo'q! Mavjud: {float(avail):g} {item['unit']}"},
+                        status=400,
+                    )
+
+                unit_cost = await calc_unit_cost(conn, item_id)
+                total_amount = round(qty * unit_price, 2)
+                cost_amount = round(qty * unit_cost, 2)
+                profit_amount = round(total_amount - cost_amount, 2)
+                paid_amount = 0.0 if payment_type == "nasiya" else total_amount
+                sale_num = f"SAL-{datetime.now().strftime('%Y%m%d%H%M%S')}"
+
+                sale_id = await conn.fetchval(
+                    """
+                    INSERT INTO sales (sale_number, item_id, customer_name, quantity, unit_price, total_amount, cost_amount, profit_amount, payment_type, paid_amount)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                    RETURNING id
+                    """,
+                    sale_num,
+                    item_id,
+                    customer_name,
+                    qty,
+                    unit_price,
+                    total_amount,
+                    cost_amount,
+                    profit_amount,
+                    payment_type,
+                    paid_amount,
+                )
+
+                # Ombordan sotuv chiqimi
+                await conn.execute(
+                    """
+                    INSERT INTO stock_movements (warehouse_id, item_id, movement_type, quantity, unit_price, reference_type, reference_id)
+                    VALUES (1, $1, 'SALE_OUT', $2, $3, 'sale', $4)
+                    """,
+                    item_id,
+                    qty,
+                    unit_price,
+                    sale_id,
+                )
+
+                # Kassaga kirim (agar nasiya bo'lmasa)
+                if paid_amount > 0:
+                    await conn.execute(
+                        """
+                        INSERT INTO cash_transactions (tx_type, category, payment_method, amount, description)
+                        VALUES ('IN', 'Sotuv tushumi', $1, $2, $3)
+                        """,
+                        payment_type,
+                        paid_amount,
+                        f"{sale_num}: {item['name']} ({qty:g} {item['unit']}) — {customer_name}",
+                    )
+
+        return web.json_response({
+            "ok": True,
+            "sale_number": sale_num,
+            "profit_amount": profit_amount,
+        })
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=400)
+
+
+async def api_expense(request: web.Request):
+    if not check_auth(request):
+        return web.json_response({"error": "Ruxsat yo'q"}, status=401)
+    data = await request.json()
+    try:
+        tx_type = data.get("tx_type", "OUT")
+        category = (data.get("category") or "Boshqa xarajat").strip()
+        payment_method = data.get("payment_method", "naqd")
+        amount = float(data["amount"])
+        description = (data.get("description") or "").strip()
+
+        if amount <= 0:
+            return web.json_response({"error": "Summa musbat bo'lishi kerak"}, status=400)
+
+        async with pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO cash_transactions (tx_type, category, payment_method, amount, description)
+                VALUES ($1, $2, $3, $4, $5)
+                """,
+                tx_type,
+                category,
+                payment_method,
+                amount,
+                description,
+            )
+        return web.json_response({"ok": True})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=400)
+
+
+async def api_pay_debt(request: web.Request):
+    if not check_auth(request):
+        return web.json_response({"error": "Ruxsat yo'q"}, status=401)
+    data = await request.json()
+    try:
+        sale_id = int(data["sale_id"])
+        method = data.get("payment_method", "naqd")
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                sale = await conn.fetchrow(
+                    "SELECT sale_number, customer_name, total_amount, paid_amount FROM sales WHERE id = $1",
+                    sale_id,
+                )
+                if not sale:
+                    return web.json_response({"error": "Sotuv topilmadi"}, status=404)
+                debt = float(sale["total_amount"]) - float(sale["paid_amount"])
+                if debt <= 0:
+                    return web.json_response({"error": "Bu sotuvda qarz qolmagan"}, status=400)
+
+                await conn.execute(
+                    "UPDATE sales SET paid_amount = total_amount WHERE id = $1",
+                    sale_id,
+                )
+                await conn.execute(
+                    """
+                    INSERT INTO cash_transactions (tx_type, category, payment_method, amount, description)
+                    VALUES ('IN', 'Nasiya qarz to\'lovi', $1, $2, $3)
+                    """,
+                    method,
+                    debt,
+                    f"{sale['sale_number']} ({sale['customer_name']}) qarzi yopildi",
+                )
+        return web.json_response({"ok": True})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=400)
+
+
 async def start_web_server():
     app = web.Application()
     app.router.add_get("/", serve_dashboard)
@@ -779,6 +1150,9 @@ async def start_web_server():
     app.router.add_post("/api/stock-in", api_stock_in)
     app.router.add_post("/api/bom", api_add_bom)
     app.router.add_post("/api/produce", api_produce)
+    app.router.add_post("/api/sell", api_sell)
+    app.router.add_post("/api/expense", api_expense)
+    app.router.add_post("/api/pay-debt", api_pay_debt)
 
     runner = web.AppRunner(app)
     await runner.setup()
