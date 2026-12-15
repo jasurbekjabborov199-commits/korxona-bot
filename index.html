@@ -2,11 +2,17 @@
 <html lang="uz" data-theme="glass">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.json" />
   <title>Osytems — Korxona Boshqaruv Paneli</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     :root {
       --font: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
@@ -116,7 +122,6 @@
       transition: background 0.35s ease, color 0.25s ease;
     }
 
-    /* GLASS & SURFACE HELPER */
     .glass-card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -160,10 +165,7 @@
     }
 
     /* LAYOUT */
-    .app-shell {
-      display: flex;
-      min-height: 100vh;
-    }
+    .app-shell { display: flex; min-height: 100vh; }
 
     /* SIDEBAR */
     .sidebar {
@@ -204,21 +206,10 @@
       flex-shrink: 0;
       box-shadow: 0 6px 16px rgba(37, 99, 235, 0.3);
     }
-    .brand-title {
-      font-size: 18px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-    }
-    .brand-sub {
-      font-size: 12px;
-      color: var(--text-muted);
-    }
+    .brand-title { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+    .brand-sub { font-size: 12px; color: var(--text-muted); }
 
-    .nav-list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
+    .nav-list { display: flex; flex-direction: column; gap: 6px; }
     .nav-btn {
       width: 100%;
       display: flex;
@@ -236,10 +227,7 @@
       text-align: left;
       transition: var(--transition);
     }
-    .nav-btn:hover {
-      background: var(--surface-2);
-      color: var(--text);
-    }
+    .nav-btn:hover { background: var(--surface-2); color: var(--text); }
     .nav-btn.active {
       background: var(--accent);
       color: #ffffff;
@@ -259,7 +247,6 @@
       border-top: 1px solid var(--border);
     }
 
-    /* THEME PILL SWITCHER */
     .theme-switcher {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -302,9 +289,7 @@
       cursor: pointer;
       transition: var(--transition);
     }
-    .profile-mini:hover {
-      border-color: var(--border-strong);
-    }
+    .profile-mini:hover { border-color: var(--border-strong); }
     .avatar-circle {
       width: 36px;
       height: 36px;
@@ -323,7 +308,7 @@
     .main-area {
       flex: 1;
       padding: 24px 28px 90px;
-      max-width: 1380px;
+      max-width: 1400px;
       margin: 0 auto;
       width: 100%;
     }
@@ -334,24 +319,26 @@
       align-items: center;
       justify-content: space-between;
       gap: 14px;
-      margin-bottom: 22px;
+      margin-bottom: 18px;
     }
-    .page-heading h1 {
-      font-size: 24px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-    }
-    .page-heading p {
-      font-size: 13px;
-      color: var(--text-muted);
-    }
+    .page-heading h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+    .page-heading p { font-size: 13px; color: var(--text-muted); }
 
-    .top-actions {
+    .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    /* FILTER BAR */
+    .filter-bar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
+      justify-content: space-between;
       gap: 10px;
+      padding: 12px 16px;
+      margin-bottom: 18px;
     }
+    .filter-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .filter-dates { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .filter-dates input[type="date"] { width: 145px; padding: 7px 10px; font-size: 12.5px; }
 
     /* BUTTONS */
     .btn {
@@ -359,11 +346,11 @@
       align-items: center;
       justify-content: center;
       gap: 7px;
-      padding: 10px 16px;
+      padding: 9px 14px;
       border-radius: var(--radius-md);
       border: 1px solid var(--border);
       font-family: var(--font);
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 600;
       cursor: pointer;
       transition: var(--transition);
@@ -373,17 +360,9 @@
     }
     .btn:hover { transform: translateY(-1px); border-color: var(--border-strong); }
     .btn:active { transform: translateY(0); }
-    .btn-primary {
-      background: var(--accent);
-      border-color: transparent;
-      color: #fff;
-    }
+    .btn-primary { background: var(--accent); border-color: transparent; color: #fff; }
     .btn-primary:hover { background: var(--accent-hover); }
-    .btn-green {
-      background: #10b981;
-      border-color: transparent;
-      color: #fff;
-    }
+    .btn-green { background: #10b981; border-color: transparent; color: #fff; }
     .btn-green:hover { background: #059669; }
     .btn-danger {
       background: var(--red-soft);
@@ -393,15 +372,8 @@
       font-size: 12px;
       border-radius: var(--radius-sm);
     }
-    .btn-danger:hover {
-      background: #ef4444;
-      color: #fff;
-    }
-    .btn-sm {
-      padding: 6px 11px;
-      font-size: 12px;
-      border-radius: var(--radius-sm);
-    }
+    .btn-danger:hover { background: #ef4444; color: #fff; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: var(--radius-sm); }
     .btn-block { width: 100%; padding: 12px; }
 
     /* KPI GRID */
@@ -409,13 +381,9 @@
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 16px;
-      margin-bottom: 22px;
+      margin-bottom: 20px;
     }
-    .kpi-card {
-      padding: 18px 20px;
-      position: relative;
-      overflow: hidden;
-    }
+    .kpi-card { padding: 18px 20px; position: relative; overflow: hidden; }
     .kpi-label {
       font-size: 13px;
       color: var(--text-muted);
@@ -425,57 +393,29 @@
       align-items: center;
       gap: 6px;
     }
-    .kpi-value {
-      font-size: 24px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-    }
+    .kpi-value { font-size: 23px; font-weight: 800; letter-spacing: -0.02em; }
     .c-green { color: var(--green); }
     .c-blue { color: var(--accent); }
     .c-amber { color: var(--amber); }
     .c-red { color: var(--red); }
 
     /* FORMS & GRIDS */
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 18px;
-      margin-bottom: 20px;
-    }
-    .grid-3 {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 16px;
-      margin-bottom: 20px;
-    }
-    .panel-card {
-      padding: 20px;
-    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; margin-bottom: 20px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
+    .panel-card { padding: 20px; }
     .panel-title {
-      font-size: 16px;
+      font-size: 15.5px;
       font-weight: 700;
       margin-bottom: 14px;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
     }
-    .form-row {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
-      margin-bottom: 10px;
-    }
-    .form-group {
-      margin-bottom: 10px;
-    }
-    .form-label {
-      display: block;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--text-muted);
-      margin-bottom: 5px;
-    }
+    .form-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 10px; }
+    .form-group { margin-bottom: 10px; }
+    .form-label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; }
     input, select {
       width: 100%;
       padding: 10px 13px;
@@ -489,33 +429,17 @@
       transition: var(--transition);
     }
     input::placeholder { color: var(--text-muted); opacity: 0.75; }
-    input:focus, select:focus {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px var(--blue-soft);
-    }
-    select option {
-      background: #111827;
-      color: #ffffff;
-    }
-    [data-theme="light"] select option {
-      background: #ffffff;
-      color: #0f172a;
-    }
+    input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--blue-soft); }
+    select option { background: #111827; color: #ffffff; }
+    [data-theme="light"] select option { background: #ffffff; color: #0f172a; }
 
     /* TABLES */
-    .table-wrap {
-      overflow-x: auto;
-      margin-top: 8px;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13.5px;
-    }
+    .table-wrap { overflow-x: auto; margin-top: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
     th {
       text-align: left;
       padding: 11px 12px;
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.03em;
@@ -523,21 +447,9 @@
       border-bottom: 1px solid var(--border);
       white-space: nowrap;
     }
-    td {
-      padding: 11px 12px;
-      border-bottom: 1px solid var(--border);
-      vertical-align: middle;
-    }
-    tr:hover td {
-      background: var(--table-hover);
-    }
-    .badge {
-      display: inline-block;
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-size: 11.5px;
-      font-weight: 600;
-    }
+    td { padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tr:hover td { background: var(--table-hover); }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
     .badge-green { background: var(--green-soft); color: var(--green); }
     .badge-red { background: var(--red-soft); color: var(--red); }
     .badge-amber { background: var(--amber-soft); color: var(--amber); }
@@ -546,17 +458,10 @@
     /* TAB VISIBILITY */
     .tab-section { display: none; }
     .tab-section.active { display: block; animation: fadeIn 0.25s ease; }
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(6px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 
-    /* THEME PREVIEW CARDS IN PROFILE */
-    .theme-cards {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
-    }
+    /* THEME PREVIEW CARDS */
+    .theme-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
     .theme-card-opt {
       padding: 16px;
       border-radius: var(--radius-md);
@@ -565,10 +470,7 @@
       text-align: center;
       transition: var(--transition);
     }
-    .theme-card-opt.selected {
-      border-color: var(--accent);
-      background: var(--blue-soft);
-    }
+    .theme-card-opt.selected { border-color: var(--accent); background: var(--blue-soft); }
 
     /* TOAST */
     .toast {
@@ -618,10 +520,7 @@
       border-radius: 10px;
       cursor: pointer;
     }
-    .mob-btn.active {
-      color: var(--accent);
-      background: var(--blue-soft);
-    }
+    .mob-btn.active { color: var(--accent); background: var(--blue-soft); }
 
     @media (max-width: 1024px) {
       .kpi-grid { grid-template-columns: repeat(2, 1fr); }
@@ -683,7 +582,7 @@
             <span>👥</span> Xodimlar va Davomat
           </button>
           <button class="nav-btn" data-tab="profile" onclick="switchTab('profile')">
-            <span>⚙️</span> Profil va Mavzular
+            <span>⚙️</span> Profil, GPS va Mavzular
           </button>
         </nav>
       </div>
@@ -715,25 +614,42 @@
         </div>
 
         <div class="top-actions">
-          <div class="theme-switcher" style="min-width:210px;">
+          <div class="theme-switcher" style="min-width:205px;">
             <button class="theme-pill" data-th="light" onclick="setTheme('light')">☀️ Kunduzi</button>
             <button class="theme-pill" data-th="dark" onclick="setTheme('dark')">🌙 Tungi</button>
             <button class="theme-pill" data-th="glass" onclick="setTheme('glass')">🪟 Oynali</button>
           </div>
-          <button class="btn btn-primary" onclick="sendDailyReport()">📲 Telegramga hisobot</button>
-          <button class="btn" onclick="loadOverview()">🔄 Yangilash</button>
-          <button class="btn btn-danger" style="padding:10px 14px; font-size:13px;" onclick="logout()">Chiqish</button>
+          <button class="btn btn-green" onclick="exportExcel()">📥 Excel (.xlsx)</button>
+          <button class="btn btn-primary" onclick="sendDailyReport()">📲 Telegram hisobot</button>
+          <button class="btn" onclick="loadOverview()">🔄</button>
+          <button class="btn btn-danger" style="padding:9px 13px; font-size:13px;" onclick="logout()">Chiqish</button>
         </div>
       </header>
+
+      <!-- DATE FILTER BAR -->
+      <section class="glass-card filter-bar">
+        <div class="filter-pills">
+          <button class="btn btn-sm" onclick="setQuickDate('all')">Barchasi</button>
+          <button class="btn btn-sm" onclick="setQuickDate('today')">Bugun</button>
+          <button class="btn btn-sm" onclick="setQuickDate('week')">Oxirgi 7 kun</button>
+          <button class="btn btn-sm" onclick="setQuickDate('month')">Shu oy</button>
+        </div>
+        <div class="filter-dates">
+          <span style="font-size:12px; color:var(--text-muted); font-weight:600;">Sana oralig‘i:</span>
+          <input type="date" id="filterFrom" onchange="loadOverview()" />
+          <span style="color:var(--text-muted);">—</span>
+          <input type="date" id="filterTo" onchange="loadOverview()" />
+        </div>
+      </section>
 
       <!-- KPI CARDS -->
       <section class="kpi-grid">
         <div class="glass-card kpi-card">
-          <div class="kpi-label">💵 Kassa qoldig‘i</div>
+          <div class="kpi-label">💵 Kassa qoldig‘i (Umumiy)</div>
           <div class="kpi-value c-green" id="kpiCash">0 so'm</div>
         </div>
         <div class="glass-card kpi-card">
-          <div class="kpi-label">💎 Sof foyda</div>
+          <div class="kpi-label">💎 Sof foyda (Tanlangan davr)</div>
           <div class="kpi-value c-blue" id="kpiProfit">0 so'm</div>
         </div>
         <div class="glass-card kpi-card">
@@ -741,7 +657,7 @@
           <div class="kpi-value c-amber" id="kpiDebt">0 so'm</div>
         </div>
         <div class="glass-card kpi-card">
-          <div class="kpi-label">👥 Ishga kelganlar</div>
+          <div class="kpi-label">👥 Ishga kelganlar (Bugun)</div>
           <div class="kpi-value" id="kpiAttendance">0 / 0</div>
         </div>
       </section>
@@ -803,7 +719,7 @@
 
         <div class="grid-3">
           <div class="glass-card kpi-card" style="text-align:center;">
-            <div class="kpi-label" style="justify-content:center;">Jami savdo aylanmasi</div>
+            <div class="kpi-label" style="justify-content:center;">Savdo aylanmasi</div>
             <div class="kpi-value" id="statTotalSales">0 so'm</div>
           </div>
           <div class="glass-card kpi-card" style="text-align:center;">
@@ -816,8 +732,39 @@
           </div>
         </div>
 
+        <!-- ANALYTICS CHART -->
         <div class="glass-card panel-card" style="margin-bottom:18px;">
-          <div class="panel-title">🧾 Oxirgi sotuvlar ro‘yxati</div>
+          <div class="panel-title">📈 Savdo, Xarajat va Sof foyda dinamikasi (Oxirgi 14 kun)</div>
+          <div style="height:250px; position:relative;">
+            <canvas id="financeChart"></canvas>
+          </div>
+        </div>
+
+        <!-- DEBTORS SUMMARY -->
+        <div class="glass-card panel-card" style="margin-bottom:18px;">
+          <div class="panel-title">⏳ Mijozlar bo‘yicha nasiya qarzlari</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mijoz / Do‘kon</th>
+                  <th>Qarzdor cheklar</th>
+                  <th>Jami xarid</th>
+                  <th>To‘langan</th>
+                  <th>Qolgan qarz</th>
+                </tr>
+              </thead>
+              <tbody id="debtorsTable"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SALES LIST -->
+        <div class="glass-card panel-card" style="margin-bottom:18px;">
+          <div class="panel-title">
+            <span>🧾 Sotuvlar ro‘yxati</span>
+            <input type="text" id="salesSearch" placeholder="🔍 Mijoz yoki mahsulot qidirish..." style="width:240px; padding:7px 12px; font-size:12.5px;" oninput="renderSalesOnly()" />
+          </div>
           <div class="table-wrap">
             <table>
               <thead>
@@ -838,6 +785,7 @@
           </div>
         </div>
 
+        <!-- CASH LOG -->
         <div class="glass-card panel-card">
           <div class="panel-title">📒 Kassa kirim-chiqim jurnali</div>
           <div class="table-wrap">
@@ -957,7 +905,7 @@
             <button class="btn btn-primary btn-block" onclick="submitItem()">Katalogga qo‘shish</button>
           </div>
 
-          <!-- Omborga kirim -->
+          <!-- Omborga kirim + Kassa -->
           <div class="glass-card panel-card">
             <div class="panel-title">📥 Omborga kirim qilish</div>
             <div class="form-group">
@@ -965,7 +913,17 @@
             </div>
             <div class="form-row">
               <input type="number" id="inQty" step="any" placeholder="Miqdori" />
-              <input type="number" id="inPrice" step="any" placeholder="1 birlik xarid narxi (so'm)" />
+              <input type="number" id="inPrice" step="any" placeholder="1 birlik tannarxi / xarid narxi" />
+            </div>
+            <div class="form-row">
+              <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer;">
+                <input type="checkbox" id="inDeductCash" style="width:17px; height:17px;" />
+                Xarid pulini kassadan yechish
+              </label>
+              <select id="inPayMethod">
+                <option value="naqd">💵 Naqd kassa</option>
+                <option value="karta">💳 Karta</option>
+              </select>
             </div>
             <button class="btn btn-green btn-block" onclick="submitStockIn()">Kirim qilish</button>
           </div>
@@ -1110,11 +1068,12 @@
         </div>
       </section>
 
-      <!-- TAB 5: PROFIL VA MAVZULAR -->
+      <!-- TAB 5: PROFIL, GPS VA MAVZULAR -->
       <section id="tab-profile" class="tab-section">
         <div class="grid-2">
+          <!-- Kompaniya profili -->
           <div class="glass-card panel-card">
-            <div class="panel-title">🏢 Kompaniya va Rahbar profili</div>
+            <div class="panel-title">🏢 Kompaniya va Rahbar profili (Bazaga saqlanadi)</div>
             <div style="display:flex; align-items:center; gap:14px; margin-bottom:18px; padding:14px; border-radius:14px; background:var(--surface-2); border:1px solid var(--border);">
               <div class="brand-icon" id="profileBigLogo" style="width:54px; height:54px; font-size:22px;">O</div>
               <div>
@@ -1141,37 +1100,66 @@
                 <input type="text" id="profRoleInput" placeholder="Bosh direktor / Admin" />
               </div>
             </div>
-            <button class="btn btn-primary btn-block" onclick="saveProfile()">💾 Profil ma'lumotlarini saqlash</button>
+            <button class="btn btn-primary btn-block" onclick="saveProfile()">💾 Profilni bazaga saqlash</button>
           </div>
 
+          <!-- GPS Radius & PWA -->
           <div class="glass-card panel-card">
-            <div class="panel-title">🎨 Interfeys mavzusi (Dizayn rejimi)</div>
-            <p style="font-size:13px; color:var(--text-muted); margin-bottom:16px;">
-              O‘zingizga qulay ko‘rinishni tanlang: yorug‘ kunduzgi, qorong‘i tungi yoki iPhone uslubidagi shaffof oynali (Glass) mavzu.
+            <div class="panel-title">📍 Davomat GPS Radius Nazorati</div>
+            <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:12px;">
+              Ishxona koordinatasini kiriting: xodimlar faqat belgilangan radius ichida bo‘lsagina Telegramdan «Ishga keldim» bosa oladi (bo‘sh qoldirilsa cheklov o‘chadi).
             </p>
-            <div class="theme-cards" style="margin-bottom:18px;">
-              <div class="theme-card-opt" id="card-th-light" onclick="setTheme('light')">
-                <div style="font-size:26px; margin-bottom:6px;">☀️</div>
-                <div style="font-weight:700; font-size:14px;">Kunduzi</div>
-                <div style="font-size:11.5px; color:var(--text-muted);">Yorug‘ va tiniq</div>
+            <div class="form-row">
+              <div>
+                <label class="form-label">Kenglik (Latitude)</label>
+                <input type="text" id="gpsLatInput" placeholder="Masalan: 37.2242" />
               </div>
-              <div class="theme-card-opt" id="card-th-dark" onclick="setTheme('dark')">
-                <div style="font-size:26px; margin-bottom:6px;">🌙</div>
-                <div style="font-weight:700; font-size:14px;">Tungi</div>
-                <div style="font-size:11.5px; color:var(--text-muted);">Ko‘zni asrovchi qora</div>
-              </div>
-              <div class="theme-card-opt" id="card-th-glass" onclick="setTheme('glass')">
-                <div style="font-size:26px; margin-bottom:6px;">🪟</div>
-                <div style="font-weight:700; font-size:14px;">Oynali (iOS)</div>
-                <div style="font-size:11.5px; color:var(--text-muted);">Shaffof shisha effekti</div>
+              <div>
+                <label class="form-label">Uzunlik (Longitude)</label>
+                <input type="text" id="gpsLonInput" placeholder="Masalan: 67.2783" />
               </div>
             </div>
+            <div class="form-row">
+              <div>
+                <label class="form-label">Ruxsat etilgan radius (metr)</label>
+                <input type="number" id="gpsRadInput" placeholder="200" value="200" />
+              </div>
+              <div style="display:flex; align-items:flex-end;">
+                <button class="btn btn-block" style="padding:10px;" onclick="detectCurrentGps()">📍 Hozirgi joylashuvni olish</button>
+              </div>
+            </div>
+            <div class="form-row" style="margin-top:6px;">
+              <button class="btn btn-green btn-block" onclick="saveGpsSettings()">✅ GPS nazoratni saqlash</button>
+              <button class="btn btn-danger btn-block" style="padding:11px; font-size:13px;" onclick="clearGpsSettings()">Cheklovni o‘chirish</button>
+            </div>
 
-            <div class="panel-title" style="margin-top:10px;">🔐 Sessiya va Xavfsizlik</div>
-            <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">
-              Boshqa qurilmadan kirganda yoki chiqmoqchi bo‘lsangiz sessiyani yakunlashingiz mumkin.
+            <div class="panel-title" style="margin-top:18px;">📲 Telefon ilovasi (PWA)</div>
+            <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:10px;">
+              Tizimni telefoningiz bosh ekraniga alohida ilova sifatida o‘rnating.
             </p>
-            <button class="btn btn-danger btn-block" style="padding:11px; font-size:13.5px;" onclick="logout()">🚪 Tizimdan chiqish (PINni yopish)</button>
+            <button id="pwaInstallBtn" class="btn btn-primary btn-block" onclick="installPwa()">📲 Ilovani ekranga o‘rnatish</button>
+          </div>
+        </div>
+
+        <!-- Mavzular -->
+        <div class="glass-card panel-card">
+          <div class="panel-title">🎨 Interfeys mavzusi (Dizayn rejimi)</div>
+          <div class="theme-cards">
+            <div class="theme-card-opt" id="card-th-light" onclick="setTheme('light')">
+              <div style="font-size:26px; margin-bottom:6px;">☀️</div>
+              <div style="font-weight:700; font-size:14px;">Kunduzi</div>
+              <div style="font-size:11.5px; color:var(--text-muted);">Yorug‘ va tiniq</div>
+            </div>
+            <div class="theme-card-opt" id="card-th-dark" onclick="setTheme('dark')">
+              <div style="font-size:26px; margin-bottom:6px;">🌙</div>
+              <div style="font-weight:700; font-size:14px;">Tungi</div>
+              <div style="font-size:11.5px; color:var(--text-muted);">Ko‘zni asrovchi qora</div>
+            </div>
+            <div class="theme-card-opt" id="card-th-glass" onclick="setTheme('glass')">
+              <div style="font-size:26px; margin-bottom:6px;">🪟</div>
+              <div style="font-weight:700; font-size:14px;">Oynali (iOS)</div>
+              <div style="font-size:11.5px; color:var(--text-muted);">Shaffof shisha effekti</div>
+            </div>
           </div>
         </div>
       </section>
@@ -1190,6 +1178,26 @@
   <script>
     let PIN = localStorage.getItem('osytems_pin') || '';
     let overviewData = null;
+    let chartInstance = null;
+    let deferredPrompt = null;
+
+    /* PWA SERVICE WORKER & INSTALL */
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+    });
+    async function installPwa() {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        deferredPrompt = null;
+      } else {
+        alert("Ilovani o'rnatish uchun brauzer menyusidan (⋮ yoki Ulashish belgisi) «Bosh ekranga qo'shish / Add to Home Screen» tugmasini bosing.");
+      }
+    }
 
     function esc(str) {
       return String(str ?? '')
@@ -1210,7 +1218,7 @@
       el.style.borderColor = isError ? '#ef4444' : '#10b981';
       el.style.display = 'block';
       clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3400);
+      window._toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3500);
     }
 
     /* THEME MANAGEMENT */
@@ -1224,15 +1232,15 @@
         const card = document.getElementById('card-th-' + t);
         if (card) card.classList.toggle('selected', t === theme);
       });
+      if (overviewData) renderChart(overviewData.daily_chart || []);
     }
 
-    /* PROFILE & COMPANY BRANDING */
-    function loadProfile() {
-      const prof = JSON.parse(localStorage.getItem('osytems_profile') || '{}');
-      const company = prof.company || 'Osytems';
-      const tagline = prof.tagline || 'ERP Boshqaruv Tizimi';
-      const user = prof.user || 'Rahbar (Admin)';
-      const role = prof.role || 'Bosh direktor / Admin';
+    /* PROFILE & SETTINGS SYNC WITH DB */
+    function applyBranding(s) {
+      const company = s.company_name || 'Osytems';
+      const tagline = s.company_tagline || 'ERP Boshqaruv Tizimi';
+      const user = s.admin_name || 'Rahbar (Admin)';
+      const role = s.admin_role || 'Bosh direktor / Admin';
 
       const cLetter = company.trim().charAt(0).toUpperCase() || 'O';
       const uLetter = user.trim().charAt(0).toUpperCase() || 'R';
@@ -1257,18 +1265,101 @@
       document.getElementById('profTaglineInput').value = tagline;
       document.getElementById('profUserInput').value = user;
       document.getElementById('profRoleInput').value = role;
+
+      if (s.office_lat !== undefined) document.getElementById('gpsLatInput').value = s.office_lat;
+      if (s.office_lon !== undefined) document.getElementById('gpsLonInput').value = s.office_lon;
+      if (s.office_radius_m !== undefined) document.getElementById('gpsRadInput').value = s.office_radius_m || '200';
     }
 
-    function saveProfile() {
-      const prof = {
-        company: document.getElementById('profCompanyInput').value.trim() || 'Osytems',
-        tagline: document.getElementById('profTaglineInput').value.trim() || 'ERP Boshqaruv Tizimi',
-        user: document.getElementById('profUserInput').value.trim() || 'Rahbar (Admin)',
-        role: document.getElementById('profRoleInput').value.trim() || 'Bosh direktor / Admin'
-      };
-      localStorage.setItem('osytems_profile', JSON.stringify(prof));
-      loadProfile();
-      showToast('✅ Kompaniya va profil ma’lumotlari saqlandi!');
+    async function saveProfile() {
+      try {
+        await api('/api/settings', {
+          method: 'POST',
+          body: JSON.stringify({
+            company_name: document.getElementById('profCompanyInput').value.trim() || 'Osytems',
+            company_tagline: document.getElementById('profTaglineInput').value.trim() || 'ERP Boshqaruv Tizimi',
+            admin_name: document.getElementById('profUserInput').value.trim() || 'Rahbar (Admin)',
+            admin_role: document.getElementById('profRoleInput').value.trim() || 'Bosh direktor / Admin'
+          })
+        });
+        showToast('✅ Kompaniya va profil bazaga saqlandi!');
+        await loadOverview();
+      } catch (e) { showToast('❌ ' + e.message, true); }
+    }
+
+    /* GPS GEOFENCING */
+    function detectCurrentGps() {
+      if (!navigator.geolocation) {
+        showToast('❌ Qurilmada GPS qo‘llab-quvvatlanmaydi', true);
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          document.getElementById('gpsLatInput').value = pos.coords.latitude.toFixed(6);
+          document.getElementById('gpsLonInput').value = pos.coords.longitude.toFixed(6);
+          showToast('📍 Hozirgi koordinata aniqlandi! Saqlash tugmasini bosing.');
+        },
+        (err) => showToast('❌ GPS aniqlanmadi: ' + err.message, true),
+        { enableHighAccuracy: true }
+      );
+    }
+
+    async function saveGpsSettings() {
+      try {
+        await api('/api/settings', {
+          method: 'POST',
+          body: JSON.stringify({
+            office_lat: document.getElementById('gpsLatInput').value.trim(),
+            office_lon: document.getElementById('gpsLonInput').value.trim(),
+            office_radius_m: document.getElementById('gpsRadInput').value.trim() || '200'
+          })
+        });
+        showToast('✅ Ishxona GPS radius nazorati saqlandi!');
+        await loadOverview();
+      } catch (e) { showToast('❌ ' + e.message, true); }
+    }
+
+    async function clearGpsSettings() {
+      try {
+        await api('/api/settings', {
+          method: 'POST',
+          body: JSON.stringify({ office_lat: '', office_lon: '' })
+        });
+        document.getElementById('gpsLatInput').value = '';
+        document.getElementById('gpsLonInput').value = '';
+        showToast('✅ GPS radius cheklovi o‘chirildi!');
+      } catch (e) { showToast('❌ ' + e.message, true); }
+    }
+
+    /* DATE FILTERS */
+    function isoLocal(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function setQuickDate(mode) {
+      const now = new Date();
+      const fFrom = document.getElementById('filterFrom');
+      const fTo = document.getElementById('filterTo');
+      if (mode === 'all') {
+        fFrom.value = '';
+        fTo.value = '';
+      } else if (mode === 'today') {
+        fFrom.value = isoLocal(now);
+        fTo.value = isoLocal(now);
+      } else if (mode === 'week') {
+        const past = new Date(now);
+        past.setDate(now.getDate() - 6);
+        fFrom.value = isoLocal(past);
+        fTo.value = isoLocal(now);
+      } else if (mode === 'month') {
+        const first = new Date(now.getFullYear(), now.getMonth(), 1);
+        fFrom.value = isoLocal(first);
+        fTo.value = isoLocal(now);
+      }
+      loadOverview();
     }
 
     /* NAVIGATION */
@@ -1276,7 +1367,6 @@
       document.querySelectorAll('.tab-section').forEach(s => s.classList.remove('active'));
       const target = document.getElementById('tab-' + tabName);
       if (target) target.classList.add('active');
-
       document.querySelectorAll('.nav-btn, .mob-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.tab === tabName);
       });
@@ -1322,12 +1412,20 @@
     /* LOAD & RENDER DATA */
     async function loadOverview() {
       const monthInput = document.getElementById('payrollMonth');
-      const query = monthInput.value ? `?month=${encodeURIComponent(monthInput.value)}` : '';
-      const data = await api('/api/overview' + query);
+      const dFrom = document.getElementById('filterFrom').value;
+      const dTo = document.getElementById('filterTo').value;
+
+      const params = new URLSearchParams();
+      if (monthInput.value) params.set('month', monthInput.value);
+      if (dFrom) params.set('date_from', dFrom);
+      if (dTo) params.set('date_to', dTo);
+
+      const qStr = params.toString() ? `?${params.toString()}` : '';
+      const data = await api('/api/overview' + qStr);
       overviewData = data;
       if (!monthInput.value) monthInput.value = data.period_month;
+      if (data.settings) applyBranding(data.settings);
 
-      // KPIs
       const f = data.finance;
       document.getElementById('kpiCash').textContent = fmt(f.cash_balance);
       document.getElementById('kpiProfit').textContent = fmt(f.net_profit);
@@ -1342,6 +1440,55 @@
 
       renderSelects(data);
       renderTables(data);
+      renderChart(data.daily_chart || []);
+    }
+
+    function renderChart(chartData) {
+      const canvas = document.getElementById('financeChart');
+      if (!canvas || typeof Chart === 'undefined') return;
+      if (chartInstance) chartInstance.destroy();
+
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      const tickColor = isLight ? '#64748b' : 'rgba(255,255,255,0.75)';
+      const gridColor = isLight ? 'rgba(15,23,42,0.06)' : 'rgba(255,255,255,0.08)';
+
+      chartInstance = new Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels: chartData.map(d => d.label),
+          datasets: [
+            {
+              label: 'Savdo',
+              data: chartData.map(d => d.sales),
+              backgroundColor: 'rgba(59, 130, 246, 0.78)',
+              borderRadius: 6
+            },
+            {
+              label: 'Sof foyda',
+              data: chartData.map(d => d.profit),
+              backgroundColor: 'rgba(16, 185, 129, 0.85)',
+              borderRadius: 6
+            },
+            {
+              label: 'Xarajat',
+              data: chartData.map(d => d.expenses),
+              backgroundColor: 'rgba(239, 68, 68, 0.75)',
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: tickColor, font: { family: 'Inter', weight: '600' } } }
+          },
+          scales: {
+            x: { ticks: { color: tickColor }, grid: { display: false } },
+            y: { ticks: { color: tickColor }, grid: { color: gridColor } }
+          }
+        }
+      });
     }
 
     function renderSelects(data) {
@@ -1368,12 +1515,21 @@
       document.getElementById('prodWorker').innerHTML = `<option value="">👷 Ishchi (ixtiyoriy)</option>` + empOpts;
     }
 
-    function renderTables(data) {
-      // 1. Sales table
-      document.getElementById('salesTable').innerHTML = data.sales.map(s => {
+    function renderSalesOnly() {
+      if (!overviewData) return;
+      const q = (document.getElementById('salesSearch').value || '').toLowerCase().trim();
+      const filtered = q
+        ? overviewData.sales.filter(s =>
+            s.customer_name.toLowerCase().includes(q) ||
+            s.item_name.toLowerCase().includes(q) ||
+            s.sale_number.toLowerCase().includes(q)
+          )
+        : overviewData.sales;
+
+      document.getElementById('salesTable').innerHTML = filtered.map(s => {
         const payBadge = s.debt_amount > 0
           ? `<span class="badge badge-amber">Qarz: ${fmt(s.debt_amount)}</span>
-             <button class="btn btn-green btn-sm" style="margin-left:4px;" onclick="payDebt(${s.id})">Yopish</button>`
+             <button class="btn btn-green btn-sm" style="margin-left:4px;" onclick="payDebt(${s.id}, ${s.debt_amount})">To‘lash</button>`
           : `<span class="badge badge-green">${esc(s.payment_type)}</span>`;
         return `<tr>
           <td><b>${esc(s.sale_number)}</b></td>
@@ -1386,9 +1542,22 @@
           <td>${esc(s.created_at)}</td>
           <td><button class="btn btn-danger" onclick="delRow('/api/sales/${s.id}', 'Sotuvni bekor qilasizmi?')">O‘chirish</button></td>
         </tr>`;
-      }).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);">Sotuvlar hali yo‘q</td></tr>';
+      }).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);">Sotuvlar topilmadi</td></tr>';
+    }
 
-      // 2. Cash table
+    function renderTables(data) {
+      // Debtors
+      document.getElementById('debtorsTable').innerHTML = (data.debtors || []).map(d => `<tr>
+        <td><b>${esc(d.customer_name)}</b></td>
+        <td><span class="badge badge-amber">${d.unpaid_count} ta chek</span></td>
+        <td>${fmt(d.total_billed)}</td>
+        <td class="c-green">${fmt(d.total_paid)}</td>
+        <td class="c-red"><b>${fmt(d.remaining_debt)}</b></td>
+      </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">Hozircha qarzdor mijozlar yo‘q ✅</td></tr>';
+
+      renderSalesOnly();
+
+      // Cash table
       document.getElementById('cashTable').innerHTML = data.cash_transactions.map(c => {
         const isIn = c.tx_type === 'IN';
         return `<tr>
@@ -1402,7 +1571,7 @@
         </tr>`;
       }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">Kassa harakatlari yo‘q</td></tr>';
 
-      // 3. Payroll summary
+      // Payroll summary
       document.getElementById('payrollTable').innerHTML = data.payroll.map(p => `<tr>
         <td><b>${esc(p.full_name)}</b><br><span style="font-size:11.5px;color:var(--text-muted);">${esc(p.role)}</span></td>
         <td>${fmt(p.base_rate)} <span style="font-size:11.5px;color:var(--text-muted);">(${esc(p.salary_type)})</span></td>
@@ -1413,7 +1582,7 @@
         <td><b class="c-blue">${fmt(p.remaining_due)}</b></td>
       </tr>`).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">Ma’lumot yo‘q</td></tr>';
 
-      // 4. Payroll transactions
+      // Payroll transactions
       const ptLabels = {
         advance: ['badge-amber', 'Avans'],
         payout: ['badge-green', 'Oylik to‘lov'],
@@ -1433,7 +1602,7 @@
         </tr>`;
       }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">Operatsiyalar yo‘q</td></tr>';
 
-      // 5. Items table
+      // Items table
       const typeNames = {
         raw_material: '🧱 Xomashyo',
         semi_finished: '⚙️ Yarim tayyor',
@@ -1452,7 +1621,7 @@
         </tr>`;
       }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">Ombor bo‘sh</td></tr>';
 
-      // 6. BOM table
+      // BOM table
       document.getElementById('bomTable').innerHTML = data.recipes.map(r => `<tr>
         <td><b>${esc(r.fin_name)}</b></td>
         <td>${esc(r.mat_name)}</td>
@@ -1461,7 +1630,7 @@
         <td><button class="btn btn-danger" onclick="delRow('/api/bom/${r.id}', 'Retsepturani o‘chirasizmi?')">O‘chirish</button></td>
       </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">Retseptura yo‘q</td></tr>';
 
-      // 7. Production orders
+      // Production orders
       document.getElementById('ordersTable').innerHTML = data.orders.map(o => `<tr>
         <td><b>${esc(o.order_number)}</b></td>
         <td>${esc(o.item_name)}</td>
@@ -1471,7 +1640,7 @@
         <td><button class="btn btn-danger" onclick="delRow('/api/production/${o.id}', 'Partiyani bekor qilasizmi?')">Bekor qilish</button></td>
       </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">Partiyalar yo‘q</td></tr>';
 
-      // 8. Employees table
+      // Employees table
       document.getElementById('employeesTable').innerHTML = data.employees.map(e => {
         const hrs = Math.floor((e.worked_minutes || 0) / 60);
         const mins = (e.worked_minutes || 0) % 60;
@@ -1489,6 +1658,67 @@
       }).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);">Xodimlar yo‘q</td></tr>';
     }
 
+    /* EXCEL (.XLSX) MULTI-SHEET EXPORT */
+    function exportExcel() {
+      if (!overviewData || typeof XLSX === 'undefined') {
+        showToast('❌ Ma’lumot hali yuklanmagan', true);
+        return;
+      }
+      const wb = XLSX.utils.book_new();
+
+      const salesSheet = overviewData.sales.map(s => ({
+        'Chek №': s.sale_number,
+        'Mahsulot': s.item_name,
+        'Mijoz': s.customer_name,
+        'Miqdor': s.quantity,
+        'Birlik': s.unit,
+        'Jami summa': s.total_amount,
+        'Foyda': s.profit_amount,
+        'Tolov turi': s.payment_type,
+        'Tolangan': s.paid_amount,
+        'Qarz': s.debt_amount,
+        'Sana': s.created_at
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(salesSheet), 'Sotuvlar');
+
+      const cashSheet = overviewData.cash_transactions.map(c => ({
+        'Turi': c.tx_type === 'IN' ? 'Kirim' : 'Chiqim',
+        'Kategoriya': c.category,
+        'Usul': c.payment_method,
+        'Summa': c.amount,
+        'Izoh': c.description,
+        'Sana': c.created_at
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cashSheet), 'Kassa');
+
+      const payrollSheet = overviewData.payroll.map(p => ({
+        'Xodim': p.full_name,
+        'Lavozim': p.role,
+        'Stavka': p.base_rate,
+        'Ish korsatkichi': p.work_summary,
+        'Asosiy maosh': p.base_earned,
+        'Mukofot': p.bonus,
+        'Jarima': p.penalty,
+        'Avans va tolov': p.advance + p.payout,
+        'Qolgan maosh': p.remaining_due
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(payrollSheet), 'Oylik_maosh');
+
+      const itemsSheet = overviewData.items.map(i => ({
+        'Artikul': i.sku,
+        'Nomi': i.name,
+        'Turi': i.item_type,
+        'Qoldiq': i.quantity,
+        'Birlik': i.unit,
+        'Min chegara': i.min_stock_alert
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(itemsSheet), 'Ombor');
+
+      const comp = (overviewData.settings?.company_name || 'Osytems').replace(/\s+/g, '_');
+      XLSX.writeFile(wb, `${comp}_Hisobot_${overviewData.period_month}.xlsx`);
+      showToast('📥 Excel (.xlsx) fayl yuklab olindi!');
+    }
+
     /* ACTIONS */
     async function delRow(url, confirmText) {
       if (!confirm(confirmText)) return;
@@ -1496,9 +1726,7 @@
         await api(url, { method: 'DELETE' });
         showToast('✅ Muvaffaqiyatli o‘chirildi!');
         await loadOverview();
-      } catch (e) {
-        showToast('❌ ' + e.message, true);
-      }
+      } catch (e) { showToast('❌ ' + e.message, true); }
     }
 
     async function submitSale() {
@@ -1521,14 +1749,16 @@
       } catch (e) { showToast('❌ ' + e.message, true); }
     }
 
-    async function payDebt(saleId) {
+    async function payDebt(saleId, maxDebt) {
+      const rawAmt = prompt(`To'lov summasini kiriting (Jami qarz: ${Math.round(maxDebt)} so'm):`, Math.round(maxDebt));
+      if (rawAmt === null) return;
       const method = confirm("To'lov KARTA orqali bo'ldimi? (OK = Karta, Bekor qilish = Naqd)") ? 'karta' : 'naqd';
       try {
-        await api('/api/pay-debt', {
+        const res = await api('/api/pay-debt', {
           method: 'POST',
-          body: JSON.stringify({ sale_id: saleId, payment_method: method })
+          body: JSON.stringify({ sale_id: saleId, amount: rawAmt, payment_method: method })
         });
-        showToast('✅ Nasiya qarzi yopildi!');
+        showToast(res.remaining > 0 ? `✅ Qisman to'lov qabul qilindi! Qoldiq: ${fmt(res.remaining)}` : '✅ Nasiya qarzi to‘liq yopildi!');
         await loadOverview();
       } catch (e) { showToast('❌ ' + e.message, true); }
     }
@@ -1601,11 +1831,14 @@
           body: JSON.stringify({
             item_id: document.getElementById('inItem').value,
             quantity: document.getElementById('inQty').value,
-            unit_price: document.getElementById('inPrice').value || 0
+            unit_price: document.getElementById('inPrice').value || 0,
+            deduct_cash: document.getElementById('inDeductCash').checked,
+            payment_method: document.getElementById('inPayMethod').value
           })
         });
         document.getElementById('inQty').value = '';
         document.getElementById('inPrice').value = '';
+        document.getElementById('inDeductCash').checked = false;
         showToast('✅ Omborga kirim qilindi!');
         await loadOverview();
       } catch (e) { showToast('❌ ' + e.message, true); }
@@ -1679,7 +1912,11 @@
     /* INIT */
     (async function init() {
       setTheme(localStorage.getItem('osytems_theme') || 'glass');
-      loadProfile();
+      try {
+        const res = await fetch('/api/public-branding');
+        if (res.ok) applyBranding(await res.json());
+      } catch (_) {}
+
       if (!PIN) {
         document.getElementById('loginOverlay').style.display = 'flex';
         return;
