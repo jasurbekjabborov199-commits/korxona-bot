@@ -179,7 +179,8 @@
               <th class="py-2 pr-3">Mahsulot</th>
               <th class="py-2 pr-3">Jami summa</th>
               <th class="py-2 pr-3">Sof foyda</th>
-              <th class="py-2">To‘lov / Holat</th>
+              <th class="py-2 pr-3">To‘lov / Holat</th>
+              <th class="py-2">Amal</th>
             </tr>
           </thead>
           <tbody id="salesTable" class="divide-y divide-slate-800/60"></tbody>
@@ -195,7 +196,8 @@
               <th class="py-2 pr-3">Yo‘nalish</th>
               <th class="py-2 pr-3">Summa</th>
               <th class="py-2 pr-3">Usul</th>
-              <th class="py-2">Izoh</th>
+              <th class="py-2 pr-3">Izoh</th>
+              <th class="py-2">Amal</th>
             </tr>
           </thead>
           <tbody id="cashTable" class="divide-y divide-slate-800/60"></tbody>
@@ -291,7 +293,8 @@
               <th class="py-2 pr-3">Xodim</th>
               <th class="py-2 pr-3">Turi</th>
               <th class="py-2 pr-3">Summa</th>
-              <th class="py-2">Izoh</th>
+              <th class="py-2 pr-3">Izoh</th>
+              <th class="py-2">Amal</th>
             </tr>
           </thead>
           <tbody id="payrollTxTable" class="divide-y divide-slate-800/60"></tbody>
@@ -347,7 +350,8 @@
               <th class="py-2 pr-3">Nomi</th>
               <th class="py-2 pr-3">Turi</th>
               <th class="py-2 pr-3">Qoldiq</th>
-              <th class="py-2">Holat</th>
+              <th class="py-2 pr-3">Holat</th>
+              <th class="py-2">Amal</th>
             </tr>
           </thead>
           <tbody id="stockTable" class="divide-y divide-slate-800/60"></tbody>
@@ -389,6 +393,7 @@
             <button type="button" onclick="submitBom()" class="w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 font-medium text-sm">
               Retsepturani saqlash
             </button>
+            <div id="bomList" class="pt-2 border-t border-slate-800 space-y-1.5 text-xs"></div>
           </div>
         </div>
       </div>
@@ -403,7 +408,8 @@
               <th class="py-2 pr-3">Tayyor</th>
               <th class="py-2 pr-3">Brakk</th>
               <th class="py-2 pr-3">Mas’ul ishchi</th>
-              <th class="py-2">Vaqt</th>
+              <th class="py-2 pr-3">Vaqt</th>
+              <th class="py-2">Amal</th>
             </tr>
           </thead>
           <tbody id="ordersTable" class="divide-y divide-slate-800/60"></tbody>
@@ -446,7 +452,8 @@
               <th class="py-2 pr-3">Lavozim</th>
               <th class="py-2 pr-3">Keldi</th>
               <th class="py-2 pr-3">Ketdi</th>
-              <th class="py-2">Stavka</th>
+              <th class="py-2 pr-3">Stavka</th>
+              <th class="py-2">Amal</th>
             </tr>
           </thead>
           <tbody id="empTable" class="divide-y divide-slate-800/60"></tbody>
@@ -573,9 +580,10 @@
             <td class="py-2.5 pr-3">${s.item_name} <span class="text-slate-400">(${s.quantity} ${s.unit})</span></td>
             <td class="py-2.5 pr-3 font-semibold">${fmt(s.total_amount)}</td>
             <td class="py-2.5 pr-3 text-sky-400 font-semibold">+${fmt(s.profit_amount)}</td>
-            <td class="py-2.5">${badge}</td>
+            <td class="py-2.5 pr-3">${badge}</td>
+            <td class="py-2.5"><button type="button" onclick="deleteSale(${s.id}, '${s.sale_number}')" title="Sotuvni bekor qilish" class="px-2 py-1 rounded bg-rose-950 hover:bg-rose-800 text-rose-300 text-xs">🗑</button></td>
           </tr>`;
-        }).join("") || `<tr><td colspan="6" class="py-4 text-center text-slate-500">Hali sotuv amalga oshirilmagan</td></tr>`;
+        }).join("") || `<tr><td colspan="7" class="py-4 text-center text-slate-500">Hali sotuv amalga oshirilmagan</td></tr>`;
 
         document.getElementById("cashTable").innerHTML = (data.cash_transactions || []).map(c => {
           const isIn = c.tx_type === "IN";
@@ -584,9 +592,10 @@
             <td class="py-2 pr-3 text-xs font-medium">${c.category}</td>
             <td class="py-2 pr-3 font-bold ${isIn ? "text-emerald-400" : "text-rose-400"}">${isIn ? "+" : "-"}${fmt(c.amount)}</td>
             <td class="py-2 pr-3 text-xs uppercase text-slate-300">${c.payment_method}</td>
-            <td class="py-2 text-xs text-slate-400">${c.description || "—"}</td>
+            <td class="py-2 pr-3 text-xs text-slate-400">${c.description || "—"}</td>
+            <td class="py-2"><button type="button" onclick="deleteCash(${c.id})" title="Yozuvni o‘chirish" class="px-2 py-1 rounded bg-rose-950 hover:bg-rose-800 text-rose-300 text-xs">🗑</button></td>
           </tr>`;
-        }).join("") || `<tr><td colspan="5" class="py-4 text-center text-slate-500">Kassa yozuvlari mavjud emas</td></tr>`;
+        }).join("") || `<tr><td colspan="6" class="py-4 text-center text-slate-500">Kassa yozuvlari mavjud emas</td></tr>`;
 
         LAST_PAYROLL = data.payroll || [];
         const totalNet = LAST_PAYROLL.reduce((s, r) => s + r.net_salary, 0);
@@ -623,8 +632,9 @@
           <td class="py-2 pr-3 font-medium">${pt.full_name}</td>
           <td class="py-2 pr-3 text-xs">${ptxLabels[pt.tx_type] || pt.tx_type}</td>
           <td class="py-2 pr-3 font-semibold">${fmt(pt.amount)}</td>
-          <td class="py-2 text-xs text-slate-400">${pt.note || "—"}</td>
-        </tr>`).join("") || `<tr><td colspan="5" class="py-4 text-center text-slate-500">Ushbu oy uchun avans yoki to‘lovlar mavjud emas</td></tr>`;
+          <td class="py-2 pr-3 text-xs text-slate-400">${pt.note || "—"}</td>
+          <td class="py-2"><button type="button" onclick="deletePayrollTx(${pt.id})" title="Yozuvni bekor qilish" class="px-2 py-1 rounded bg-rose-950 hover:bg-rose-800 text-rose-300 text-xs">🗑</button></td>
+        </tr>`).join("") || `<tr><td colspan="6" class="py-4 text-center text-slate-500">Ushbu oy uchun avans yoki to‘lovlar mavjud emas</td></tr>`;
 
         const typeMap = { raw_material: "Xomashyo", finished: "Tayyor", semi_finished: "Yarim tayyor" };
         document.getElementById("stockTable").innerHTML = data.items.map(i => {
@@ -634,9 +644,17 @@
             <td class="py-2.5 pr-3 font-medium">${i.name}</td>
             <td class="py-2.5 pr-3 text-slate-400 text-xs">${typeMap[i.item_type] || i.item_type}</td>
             <td class="py-2.5 pr-3 font-bold">${i.quantity} ${i.unit}</td>
-            <td class="py-2.5">${low ? `<span class="px-2 py-0.5 rounded bg-amber-950 text-amber-300 text-xs">⚠️ Kam</span>` : `<span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 text-xs">Yetarli</span>`}</td>
+            <td class="py-2.5 pr-3">${low ? `<span class="px-2 py-0.5 rounded bg-amber-950 text-amber-300 text-xs">⚠️ Kam</span>` : `<span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 text-xs">Yetarli</span>`}</td>
+            <td class="py-2.5"><button type="button" onclick="deleteItem(${i.id}, '${i.sku}')" title="Mahsulotni o‘chirish" class="px-2 py-1 rounded bg-rose-950 hover:bg-rose-800 text-rose-300 text-xs">🗑</button></td>
           </tr>`;
-        }).join("") || `<tr><td colspan="5" class="py-4 text-center text-slate-500">Hali mahsulot kiritilmagan</td></tr>`;
+        }).join("") || `<tr><td colspan="6" class="py-4 text-center text-slate-500">Hali mahsulot kiritilmagan</td></tr>`;
+
+        document.getElementById("bomList").innerHTML = (data.recipes || []).map(r => `
+          <div class="flex items-center justify-between bg-slate-800/60 px-2.5 py-1.5 rounded-lg">
+            <span><b>${r.fin_name}</b> ← ${r.quantity_required} ${r.mat_unit} ${r.mat_name} (+${r.waste_percent}%)</span>
+            <button type="button" onclick="deleteBom(${r.id})" class="text-rose-400 hover:text-rose-300 px-1.5">🗑</button>
+          </div>
+        `).join("") || `<p class="text-slate-500">Hali retsepturalar biriktirilmagan</p>`;
 
         document.getElementById("ordersTable").innerHTML = data.orders.map(o => `<tr>
           <td class="py-2 pr-3 font-mono text-xs">${o.order_number}</td>
@@ -644,21 +662,81 @@
           <td class="py-2 pr-3 text-emerald-400 font-semibold">+${o.produced_qty} ${o.unit}</td>
           <td class="py-2 pr-3 text-rose-400">${o.defect_qty} ${o.unit}</td>
           <td class="py-2 pr-3 text-xs text-slate-300">${o.worker_name}</td>
-          <td class="py-2 text-slate-400 text-xs">${o.completed_at}</td>
-        </tr>`).join("") || `<tr><td colspan="6" class="py-4 text-center text-slate-500">Partiyalar mavjud emas</td></tr>`;
+          <td class="py-2 pr-3 text-slate-400 text-xs">${o.completed_at}</td>
+          <td class="py-2"><button type="button" onclick="deleteProduction(${o.id}, '${o.order_number}')" title="Partiyani bekor qilish" class="px-2 py-1 rounded bg-rose-950 hover:bg-rose-800 text-rose-300 text-xs">🗑</button></td>
+        </tr>`).join("") || `<tr><td colspan="7" class="py-4 text-center text-slate-500">Partiyalar mavjud emas</td></tr>`;
 
         document.getElementById("empTable").innerHTML = data.employees.map(e => `<tr>
           <td class="py-2.5 pr-3 font-medium">${e.full_name}<div class="text-xs text-slate-500">${e.phone}</div></td>
           <td class="py-2.5 pr-3 text-xs uppercase text-slate-300">${e.role}</td>
           <td class="py-2.5 pr-3">${e.check_in ? `<span class="text-emerald-400 font-semibold">${e.check_in}</span>` : `<span class="text-slate-500">—</span>`}</td>
           <td class="py-2.5 pr-3">${e.check_out ? `<span class="text-sky-400 font-semibold">${e.check_out}</span>` : `<span class="text-slate-500">—</span>`}</td>
-          <td class="py-2.5 text-xs">${e.base_rate.toLocaleString()} (${e.salary_type})</td>
+          <td class="py-2.5 pr-3 text-xs">${e.base_rate.toLocaleString()} (${e.salary_type})</td>
+          <td class="py-2.5"><button type="button" onclick="deleteEmployee(${e.id}, '${e.full_name}')" title="Xodimni o‘chirish" class="px-2 py-1 rounded bg-rose-950 hover:bg-rose-800 text-rose-300 text-xs">🗑</button></td>
         </tr>`).join("");
       } catch (err) {
         showErr(err.message);
       }
     }
 
+    // --- O'CHIRISH / BEKOR QILISH FUNKSIYALARI ---
+    async function deleteSale(saleId, saleNum) {
+      if (!confirm(`${saleNum} sotuvini bekor qilaymi? Mahsulot omborga qaytadi, tushum kassadan ayriladi.`)) return;
+      try {
+        await api(`/api/sales/${saleId}`, "DELETE");
+        loadData();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function deleteCash(cashId) {
+      if (!confirm("Ushbu kassa yozuvini o‘chiraymi? Kassa qoldig‘i qayta hisoblanadi.")) return;
+      try {
+        await api(`/api/cash/${cashId}`, "DELETE");
+        loadData();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function deletePayrollTx(ptId) {
+      if (!confirm("Ushbu avans/mukofot/to‘lov yozuvini bekor qilaymi?")) return;
+      try {
+        await api(`/api/payroll/tx/${ptId}`, "DELETE");
+        loadData();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function deleteProduction(orderId, orderNum) {
+      if (!confirm(`${orderNum} ishlab chiqarish partiyasini bekor qilaymi? Xomashyolar omborga qaytadi, tayyor mahsulot ayriladi.`)) return;
+      try {
+        await api(`/api/production/${orderId}`, "DELETE");
+        loadData();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function deleteBom(bomId) {
+      if (!confirm("Ushbu retseptura bog‘lanishini o‘chiraymi?")) return;
+      try {
+        await api(`/api/bom/${bomId}`, "DELETE");
+        loadData();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function deleteItem(itemId, sku) {
+      if (!confirm(`[${sku}] mahsulotini katalogdan o‘chiraymi?`)) return;
+      try {
+        await api(`/api/items/${itemId}`, "DELETE");
+        loadData();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function deleteEmployee(empId, name) {
+      if (!confirm(`${name} ni faol xodimlar ro‘yxatidan o‘chiraymi?`)) return;
+      try {
+        await api(`/api/employees/${empId}`, "DELETE");
+        loadData();
+      } catch (e) { alert(e.message); }
+    }
+
+    // --- QO'SHISH FUNKSIYALARI ---
     async function submitPayrollTx() {
       try {
         await api("/api/payroll/tx", "POST", {
