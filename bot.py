@@ -128,6 +128,17 @@ async def init_db():
             """
         )
         # Tizim sozlamalari (avtomat hisobot vaqti va oxirgi yuborilgan sana)
+        has_key_col = await conn.fetchval(
+            """
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'bot_settings'
+              AND column_name = 'key'
+            """
+        )
+        if not has_key_col:
+            await conn.execute("DROP TABLE IF EXISTS bot_settings CASCADE")
+
         await conn.execute(
             """
             CREATE TABLE IF NOT EXISTS bot_settings (
