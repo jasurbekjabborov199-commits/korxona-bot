@@ -1,39 +1,65 @@
-import asyncio
 import os
+import io
+import csv
+import json
+import math
+import asyncio
 import logging
-from datetime import datetime, date, timezone, timedelta
+from datetime import datetime, date, timedelta, timezone
+
 import asyncpg
 from aiohttp import web
-from dotenv import load_dotenv
-from aiogram import Bot, Dispatcher, F, types
+from aiogram import Bot, Dispatcher, types, F
 from aiogram.filters import CommandStart, Command
-from aiogram.types import ReplyKeyboardMarkup, KeyboardButton
+from aiogram.types import ReplyKeyboardMarkup, KeyboardButton, BufferedInputFile
 
-load_dotenv()
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
-BOT_TOKEN = os.getenv("BOT_TOKEN")
-DATABASE_URL = os.getenv("DATABASE_URL")
-ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
-WEB_PIN = os.getenv("WEB_PIN", str(ADMIN_ID) if ADMIN_ID else "1234")
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+
+ADMIN_ID = int(os.environ.get("ADMIN_ID", "0") or 0)
+WEB_PIN = (os.environ.get("WEB_PIN") or str(ADMIN_ID)).strip()
+
 UZ_TZ = timezone(timedelta(hours=5))
-
-logging.basicConfig(level=logging.INFO)
-bot = Bot(token=BOT_TOKEN)
-dp = Dispatcher()
-pool: asyncpg.Pool = None
 
 
 def uz_now() -> datetime:
     return datetime.now(UZ_TZ)
 
 
-# --- KLAVIATURALAR ---
+def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6371000.0
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2.0) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2.0) ** 2
+    return 2.0 * r * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
+
+
+async def get_settings_map(conn) -> dict:
+    rows = await conn.fetch("SELECT key, value FROM bot_settings")
+    return {r["key"]: r["value"] for r in rows}
+
+
+async def set_setting(conn, key: str, value: str):
+    await conn.execute(
+        """
+        INSERT INTO bot_settings (key, value)
+        VALUES ($1, $2)
+        ON CONFLICT (key) DO UPDATE SET value = $2
+        """,
+        key,
+        value,
+    )
+
+
 def main_menu(role: str) -> ReplyKeyboardMarkup:
     buttons = [
-        [
-            KeyboardButton(text="🟢 Ishga keldim", request_location=True),
-            KeyboardButton(text="🔴 Ishdan ketdim", request_location=True),
-        ],
+        [KeyboardButton(text="📍 Ishga keldim / Ketdim", request_location=True)],
         [KeyboardButton(text="📊 Mening davomatim va oyligim")],
     ]
     if role in ("admin", "manager", "storekeeper"):
@@ -43,101 +69,244 @@ def main_menu(role: str) -> ReplyKeyboardMarkup:
         ])
     if role in ("admin", "manager"):
         buttons.append([
-            KeyboardButton(text="📋 Bugungi davomat (Rahbar)"),
             KeyboardButton(text="💰 Kassa va Sotuv hisoboti"),
+            KeyboardButton(text="💵 Oylik hisob-kitob (Rahbar)"),
         ])
         buttons.append([
-            KeyboardButton(text="💵 Oylik hisob-kitob (Rahbar)"),
+            KeyboardButton(text="📋 Bugungi davomat (Rahbar)"),
             KeyboardButton(text="📈 Kunlik yakuniy hisobot"),
         ])
     return ReplyKeyboardMarkup(keyboard=buttons, resize_keyboard=True)
 
 
-# --- BAZA BILAN ISHLASH ---
+bot = Bot(token=BOT_TOKEN)
+dp = Dispatcher()
+pool: asyncpg.Pool = None
+
+
 async def init_db():
     global pool
     pool = await asyncpg.create_pool(DATABASE_URL)
     async with pool.acquire() as conn:
         await conn.execute(
             """
-            INSERT INTO warehouses (id, name, location)
-            VALUES (1, 'Asosiy ombor', 'Sex')
+            CREATE TABLE IF NOT EXISTS warehouses (
+                id SERIAL PRIMARY KEY,
+                name VARCHAR(100) NOT NULL
+            )
+            """
+        )
+        await conn.execute(
+            """
+            INSERT INTO warehouses (id, name)
+            VALUES (1, 'Asosiy ombor')
             ON CONFLICT (id) DO NOTHING
             """
         )
-        # Sotuvlar jadvali
+
         await conn.execute(
             """
-            CREATE TABLE IF NOT EXISTS sales (
+            CREATE TABLE IF NOT EXISTS employees (
                 id SERIAL PRIMARY KEY,
-                sale_number VARCHAR(40) UNIQUE NOT NULL,
-                item_id INT REFERENCES items(id),
-                customer_name VARCHAR(150) DEFAULT 'Naqd mijoz',
-                quantity NUMERIC(14, 4) NOT NULL,
-                unit_price NUMERIC(14, 2) NOT NULL,
-                total_amount NUMERIC(14, 2) NOT NULL,
-                cost_amount NUMERIC(14, 2) DEFAULT 0,
-                profit_amount NUMERIC(14, 2) DEFAULT 0,
-                payment_type VARCHAR(20) NOT NULL DEFAULT 'naqd',
-                paid_amount NUMERIC(14, 2) DEFAULT 0,
+                full_name VARCHAR(150) NOT NULL,
+                phone VARCHAR(50),
+                telegram_id BIGINT UNIQUE,
+                role VARCHAR(30) DEFAULT 'worker',
+                salary_type VARCHAR(30) DEFAULT 'hourly',
+                base_rate NUMERIC(15, 2) DEFAULT 0,
+                is_active BOOLEAN DEFAULT TRUE,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """
         )
-        # Kassa kirim-chiqim jadvali
+
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS attendance_logs (
+                id SERIAL PRIMARY KEY,
+                employee_id INT REFERENCES employees(id) ON DELETE CASCADE,
+                work_date DATE NOT NULL,
+                check_in TIMESTAMP,
+                check_out TIMESTAMP,
+                worked_minutes INT DEFAULT 0,
+                status VARCHAR(30) DEFAULT 'present',
+                source VARCHAR(30) DEFAULT 'telegram',
+                note TEXT,
+                UNIQUE (employee_id, work_date)
+            )
+            """
+        )
+
+        await conn.execute(
+            """
+            CREATE OR REPLACE FUNCTION calc_worked_minutes_fn() RETURNS TRIGGER AS $$
+            BEGIN
+                IF NEW.check_in IS NOT NULL AND NEW.check_out IS NOT NULL THEN
+                    NEW.worked_minutes := GREATEST(0, EXTRACT(EPOCH FROM (NEW.check_out - NEW.check_in))::int / 60);
+                ELSE
+                    NEW.worked_minutes := 0;
+                END IF;
+                RETURN NEW;
+            END;
+            $$ LANGUAGE plpgsql;
+
+            DROP TRIGGER IF EXISTS trg_calc_worked_minutes ON attendance_logs;
+            CREATE TRIGGER trg_calc_worked_minutes
+            BEFORE INSERT OR UPDATE ON attendance_logs
+            FOR EACH ROW EXECUTE FUNCTION calc_worked_minutes_fn();
+            """
+        )
+
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS items (
+                id SERIAL PRIMARY KEY,
+                sku VARCHAR(50) UNIQUE NOT NULL,
+                name VARCHAR(150) NOT NULL,
+                item_type VARCHAR(30) NOT NULL,
+                unit VARCHAR(30) NOT NULL,
+                min_stock_alert NUMERIC(15, 4) DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS stock_balances (
+                warehouse_id INT DEFAULT 1,
+                item_id INT REFERENCES items(id) ON DELETE CASCADE,
+                quantity NUMERIC(15, 4) DEFAULT 0,
+                PRIMARY KEY (warehouse_id, item_id)
+            )
+            """
+        )
+
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS stock_movements (
+                id SERIAL PRIMARY KEY,
+                warehouse_id INT DEFAULT 1,
+                item_id INT REFERENCES items(id) ON DELETE CASCADE,
+                movement_type VARCHAR(30) NOT NULL,
+                quantity NUMERIC(15, 4) NOT NULL,
+                unit_price NUMERIC(15, 2) DEFAULT 0,
+                reference_type VARCHAR(50),
+                reference_id INT,
+                created_by INT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
+        await conn.execute(
+            """
+            CREATE OR REPLACE FUNCTION update_stock_balance_fn() RETURNS TRIGGER AS $$
+            DECLARE
+                delta NUMERIC(15, 4);
+            BEGIN
+                IF NEW.movement_type IN ('IN', 'PRODUCTION_IN') THEN
+                    delta := NEW.quantity;
+                ELSIF NEW.movement_type IN ('OUT', 'SALE_OUT', 'PRODUCTION_OUT') THEN
+                    delta := -NEW.quantity;
+                ELSE
+                    delta := 0;
+                END IF;
+
+                INSERT INTO stock_balances (warehouse_id, item_id, quantity)
+                VALUES (COALESCE(NEW.warehouse_id, 1), NEW.item_id, delta)
+                ON CONFLICT (warehouse_id, item_id)
+                DO UPDATE SET quantity = stock_balances.quantity + EXCLUDED.quantity;
+                RETURN NEW;
+            END;
+            $$ LANGUAGE plpgsql;
+
+            DROP TRIGGER IF EXISTS trg_update_stock_balance ON stock_movements;
+            CREATE TRIGGER trg_update_stock_balance
+            AFTER INSERT ON stock_movements
+            FOR EACH ROW EXECUTE FUNCTION update_stock_balance_fn();
+            """
+        )
+
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS bom_recipes (
+                id SERIAL PRIMARY KEY,
+                finished_item_id INT REFERENCES items(id) ON DELETE CASCADE,
+                material_item_id INT REFERENCES items(id) ON DELETE CASCADE,
+                quantity_required NUMERIC(15, 4) NOT NULL,
+                waste_percent NUMERIC(8, 2) DEFAULT 0,
+                UNIQUE (finished_item_id, material_item_id)
+            )
+            """
+        )
+
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS production_orders (
+                id SERIAL PRIMARY KEY,
+                order_number VARCHAR(50) UNIQUE NOT NULL,
+                finished_item_id INT REFERENCES items(id),
+                planned_qty NUMERIC(15, 4) DEFAULT 0,
+                produced_qty NUMERIC(15, 4) DEFAULT 0,
+                defect_qty NUMERIC(15, 4) DEFAULT 0,
+                status VARCHAR(30) DEFAULT 'completed',
+                supervisor_id INT,
+                worker_id INT,
+                started_at TIMESTAMP,
+                completed_at TIMESTAMP
+            )
+            """
+        )
+
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sales (
+                id SERIAL PRIMARY KEY,
+                sale_number VARCHAR(50) UNIQUE NOT NULL,
+                item_id INT REFERENCES items(id),
+                customer_name VARCHAR(150) DEFAULT 'Naqd mijoz',
+                quantity NUMERIC(15, 4) NOT NULL,
+                unit_price NUMERIC(15, 2) NOT NULL,
+                total_amount NUMERIC(15, 2) NOT NULL,
+                cost_amount NUMERIC(15, 2) DEFAULT 0,
+                profit_amount NUMERIC(15, 2) DEFAULT 0,
+                payment_type VARCHAR(30) DEFAULT 'naqd',
+                paid_amount NUMERIC(15, 2) DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
         await conn.execute(
             """
             CREATE TABLE IF NOT EXISTS cash_transactions (
                 id SERIAL PRIMARY KEY,
                 tx_type VARCHAR(10) NOT NULL,
-                category VARCHAR(60) NOT NULL,
-                payment_method VARCHAR(20) DEFAULT 'naqd',
-                amount NUMERIC(14, 2) NOT NULL,
+                category VARCHAR(100) NOT NULL,
+                payment_method VARCHAR(30) DEFAULT 'naqd',
+                amount NUMERIC(15, 2) NOT NULL,
                 description TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """
         )
-        # Ishlab chiqarish partiyasiga ishchi (ishbay uchun) ustuni
-        await conn.execute(
-            """
-            ALTER TABLE production_orders
-            ADD COLUMN IF NOT EXISTS worker_id INT REFERENCES employees(id)
-            """
-        )
-        # Oylik maosh, avans, mukofot va jarimalar jadvali
+
         await conn.execute(
             """
             CREATE TABLE IF NOT EXISTS payroll_transactions (
                 id SERIAL PRIMARY KEY,
                 employee_id INT REFERENCES employees(id) ON DELETE CASCADE,
-                period_month VARCHAR(7) NOT NULL,
-                tx_type VARCHAR(20) NOT NULL,
-                amount NUMERIC(14, 2) NOT NULL,
-                payment_method VARCHAR(20) DEFAULT 'naqd',
+                period_month VARCHAR(10) NOT NULL,
+                tx_type VARCHAR(30) NOT NULL,
+                amount NUMERIC(15, 2) NOT NULL,
+                payment_method VARCHAR(30) DEFAULT 'naqd',
                 note TEXT,
                 cash_tx_id INT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """
         )
-        await conn.execute(
-            """
-            ALTER TABLE payroll_transactions
-            ADD COLUMN IF NOT EXISTS cash_tx_id INT
-            """
-        )
-        # Tizim sozlamalari (avtomat hisobot vaqti va oxirgi yuborilgan sana)
-        has_key_col = await conn.fetchval(
-            """
-            SELECT 1 FROM information_schema.columns
-            WHERE table_schema = 'public'
-              AND table_name = 'bot_settings'
-              AND column_name = 'key'
-            """
-        )
-        if not has_key_col:
-            await conn.execute("DROP TABLE IF EXISTS bot_settings CASCADE")
 
         await conn.execute(
             """
@@ -147,13 +316,27 @@ async def init_db():
             )
             """
         )
-        await conn.execute(
-            """
-            INSERT INTO bot_settings (key, value)
-            VALUES ('daily_report_time', '20:00')
-            ON CONFLICT (key) DO NOTHING
-            """
-        )
+        defaults = {
+            "daily_report_time": "20:00",
+            "company_name": "Osytems",
+            "company_tagline": "ERP Boshqaruv Tizimi",
+            "admin_name": "Rahbar (Admin)",
+            "admin_role": "Bosh direktor / Admin",
+            "office_lat": "",
+            "office_lon": "",
+            "office_radius_m": "200",
+        }
+        for k, v in defaults.items():
+            await conn.execute(
+                """
+                INSERT INTO bot_settings (key, value)
+                VALUES ($1, $2)
+                ON CONFLICT (key) DO NOTHING
+                """,
+                k,
+                v,
+            )
+
         if ADMIN_ID:
             exists = await conn.fetchval(
                 "SELECT id FROM employees WHERE telegram_id = $1", ADMIN_ID
@@ -178,7 +361,6 @@ async def get_employee(tg_id: int):
 
 
 async def get_recipient_tg_ids(conn) -> list[int]:
-    """Hisobot va ogohlantirishlarni oluvchi rahbarlar (admin/manager) Telegram ID ro'yxati."""
     ids = set()
     if ADMIN_ID:
         ids.add(ADMIN_ID)
@@ -196,7 +378,6 @@ async def get_recipient_tg_ids(conn) -> list[int]:
 
 
 async def notify_managers(text: str, conn=None):
-    """Barcha rahbarlarga Telegram xabar yuboradi."""
     try:
         if conn is not None:
             recipients = await get_recipient_tg_ids(conn)
@@ -213,7 +394,6 @@ async def notify_managers(text: str, conn=None):
 
 
 async def check_low_stock_alerts(conn, item_ids: list[int]):
-    """Berilgan mahsulot/xomashyolar qoldig'i minimumdan tushganini tekshirib ogohlantirish yuboradi."""
     if not item_ids:
         return
     unique_ids = list(set(int(x) for x in item_ids if x))
@@ -244,7 +424,9 @@ async def check_low_stock_alerts(conn, item_ids: list[int]):
 
 
 async def build_daily_report_text(conn, target_date: date) -> str:
-    """Kunlik yakuniy hisobot matnini shakllantiradi."""
+    cfg = await get_settings_map(conn)
+    comp_name = cfg.get("company_name", "Osytems")
+
     sales_stat = await conn.fetchrow(
         """
         SELECT COUNT(*) AS cnt,
@@ -318,6 +500,7 @@ async def build_daily_report_text(conn, target_date: date) -> str:
     )
 
     lines = [
+        f"🏢 <b>{comp_name.upper()}</b>",
         f"📊 <b>KUNLIK YAKUNIY HISOBOT ({target_date.strftime('%d.%m.%Y')})</b>\n",
         "💰 <b>MOLIYA VA SAVDO (BUGUN):</b>",
         f"• Sotuvlar soni: <b>{sales_stat['cnt']} ta</b>",
@@ -359,7 +542,6 @@ async def build_daily_report_text(conn, target_date: date) -> str:
 
 
 async def daily_report_scheduler():
-    """Har daqiqada tekshirib, O'zbekiston vaqti bilan belgilangan soatda (20:00) kunlik hisobot yuboradi."""
     await asyncio.sleep(10)
     while True:
         try:
@@ -378,14 +560,7 @@ async def daily_report_scheduler():
                 if current_hhmm >= target_hhmm and last_sent != today_str:
                     report_text = await build_daily_report_text(conn, now_uz.date())
                     await notify_managers(report_text, conn=conn)
-                    await conn.execute(
-                        """
-                        INSERT INTO bot_settings (key, value)
-                        VALUES ('last_daily_report_date', $1)
-                        ON CONFLICT (key) DO UPDATE SET value = $1
-                        """,
-                        today_str,
-                    )
+                    await set_setting(conn, "last_daily_report_date", today_str)
                     logging.info(f"Kunlik avtomat hisobot yuborildi: {today_str} {current_hhmm}")
         except Exception as e:
             logging.error(f"daily_report_scheduler xatosi: {e}")
@@ -394,7 +569,6 @@ async def daily_report_scheduler():
 
 
 async def calc_unit_cost(conn, item_id: int) -> float:
-    """BOM retsepturasi va oxirgi xomashyo narxi asosida 1 birlik tannarxni hisoblaydi."""
     recipes = await conn.fetch(
         """
         SELECT b.material_item_id, b.quantity_required, b.waste_percent,
@@ -427,7 +601,6 @@ async def calc_unit_cost(conn, item_id: int) -> float:
 
 
 async def compute_payroll(conn, period_month: str):
-    """Berilgan oy (YYYY-MM) uchun barcha faol xodimlarning oylik maoshini hisoblaydi."""
     year_str, month_str = period_month.split("-")
     year_num = int(year_str)
     month_num = int(month_str)
@@ -539,10 +712,14 @@ async def cmd_start(message: types.Message):
     tg_id = message.from_user.id
     emp = await get_employee(tg_id)
 
+    async with pool.acquire() as conn:
+        cfg = await get_settings_map(conn)
+    comp_name = cfg.get("company_name", "Osytems")
+
     if not emp:
         await message.answer(
             f"Assalomu alaykum, {message.from_user.full_name}!\n\n"
-            f"Siz hali korxona bazasiga kiritilmagansiz.\n"
+            f"Siz hali <b>{comp_name}</b> bazasiga kiritilmagansiz.\n"
             f"Rahbarga ushbu Telegram ID raqamingizni yuboring:\n"
             f"<code>{tg_id}</code>",
             parse_mode="HTML",
@@ -554,6 +731,7 @@ async def cmd_start(message: types.Message):
         return
 
     await message.answer(
+        f"🏢 <b>{comp_name}</b>\n"
         f"Xush kelibsiz, <b>{emp['full_name']}</b>!\n"
         f"Lavozim: <b>{emp['role'].upper()}</b>\n\n"
         f"Kerakli bo'limni tanlang:",
@@ -575,6 +753,31 @@ async def handle_location(message: types.Message):
         return
 
     async with pool.acquire() as conn:
+        cfg = await get_settings_map(conn)
+        off_lat_raw = (cfg.get("office_lat") or "").strip()
+        off_lon_raw = (cfg.get("office_lon") or "").strip()
+        off_rad_raw = (cfg.get("office_radius_m") or "200").strip()
+
+        dist_info = ""
+        if off_lat_raw and off_lon_raw:
+            try:
+                off_lat = float(off_lat_raw)
+                off_lon = float(off_lon_raw)
+                max_rad = float(off_rad_raw or 200)
+                dist = haversine_meters(lat, lon, off_lat, off_lon)
+                if dist > max_rad:
+                    await message.answer(
+                        f"❌ <b>Siz ishxona hududidan tashqaridasiz!</b>\n\n"
+                        f"📍 Ishxonagacha masofa: <b>{dist:,.0f} metr</b>\n"
+                        f"✅ Ruxsat etilgan radius: <b>{max_rad:,.0f} metr</b>\n\n"
+                        f"Ishxona hududiga yetib kelib qayta urinib ko'ring.",
+                        parse_mode="HTML",
+                    )
+                    return
+                dist_info = f" ({dist:.0f}m)"
+            except ValueError:
+                pass
+
         log = await conn.fetchrow(
             "SELECT id, check_in, check_out FROM attendance_logs WHERE employee_id = $1 AND work_date = $2",
             emp["id"],
@@ -590,11 +793,11 @@ async def handle_location(message: types.Message):
                 emp["id"],
                 today_local,
                 now_local,
-                f"In GPS: {lat:.5f}, {lon:.5f}",
+                f"In GPS: {lat:.5f}, {lon:.5f}{dist_info}",
             )
             await message.answer(
                 f"🟢 <b>Ishga kelish qayd etildi!</b>\n"
-                f"Vaqt: <b>{now_local.strftime('%H:%M')}</b>",
+                f"Vaqt: <b>{now_local.strftime('%H:%M')}</b>{dist_info}",
                 parse_mode="HTML",
             )
         elif log["check_in"] and not log["check_out"]:
@@ -605,7 +808,7 @@ async def handle_location(message: types.Message):
                 WHERE id = $3
                 """,
                 now_local,
-                f" | Out GPS: {lat:.5f}, {lon:.5f}",
+                f" | Out GPS: {lat:.5f}, {lon:.5f}{dist_info}",
                 log["id"],
             )
             worked = await conn.fetchval(
@@ -620,6 +823,83 @@ async def handle_location(message: types.Message):
             )
         else:
             await message.answer("ℹ️ Siz bugun uchun kelish va ketishni allaqachon belgilagansiz.")
+
+
+@dp.message(Command("ishxona_gps"))
+async def set_office_gps(message: types.Message):
+    emp = await get_employee(message.from_user.id)
+    if not emp or emp["role"] not in ("admin", "manager"):
+        return
+    try:
+        _, raw = message.text.strip().split(" ", 1)
+        if raw.strip().lower() == "off":
+            async with pool.acquire() as conn:
+                await set_setting(conn, "office_lat", "")
+                await set_setting(conn, "office_lon", "")
+            await message.answer("✅ GPS radius nazorati o'chirildi.")
+            return
+        parts = [x.strip() for x in raw.split("|")]
+        lat_s, lon_s = [x.strip() for x in parts[0].split(",")]
+        rad_s = parts[1] if len(parts) > 1 else "200"
+        lat_v, lon_v, rad_v = float(lat_s), float(lon_s), float(rad_s)
+        async with pool.acquire() as conn:
+            await set_setting(conn, "office_lat", str(lat_v))
+            await set_setting(conn, "office_lon", str(lon_v))
+            await set_setting(conn, "office_radius_m", str(rad_v))
+        await message.answer(
+            f"✅ Ishxona GPS markazi saqlandi!\n"
+            f"📍 Koordinata: <code>{lat_v}, {lon_v}</code>\n"
+            f"📏 Radius: <b>{rad_v:g} metr</b>",
+            parse_mode="HTML",
+        )
+    except Exception:
+        await message.answer(
+            "❌ Format xato. Namuna:\n"
+            "<code>/ishxona_gps 37.2242, 67.2783 | 200</code>\n"
+            "Yoki o'chirish uchun: <code>/ishxona_gps off</code>",
+            parse_mode="HTML",
+        )
+
+
+@dp.message(Command("excel"))
+async def send_excel_csv(message: types.Message):
+    emp = await get_employee(message.from_user.id)
+    if not emp or emp["role"] not in ("admin", "manager"):
+        return
+    period_month = uz_now().strftime("%Y-%m")
+    async with pool.acquire() as conn:
+        payroll = await compute_payroll(conn, period_month)
+        sales = await conn.fetch(
+            """
+            SELECT s.sale_number, i.name, s.customer_name, s.quantity, s.total_amount, s.profit_amount, s.payment_type, s.created_at
+            FROM sales s JOIN items i ON s.item_id = i.id
+            ORDER BY s.id DESC LIMIT 100
+            """
+        )
+
+    buf = io.StringIO()
+    writer = csv.writer(buf, delimiter=";")
+    writer.writerow(["=== OYLIK HISOB-KITOB ===", period_month])
+    writer.writerow(["Xodim", "Lavozim", "Ish ko'rsatkichi", "Asosiy", "Mukofot", "Jarima", "Avans/To'lov", "Qoldiq"])
+    for p in payroll:
+        writer.writerow([
+            p["full_name"], p["role"], p["work_summary"],
+            p["base_earned"], p["bonus"], p["penalty"],
+            p["advance"] + p["payout"], p["remaining_due"]
+        ])
+    writer.writerow([])
+    writer.writerow(["=== OXIRGI SOTUVLAR ==="])
+    writer.writerow(["Chek", "Mahsulot", "Mijoz", "Miqdor", "Jami summa", "Foyda", "To'lov", "Sana"])
+    for s in sales:
+        writer.writerow([
+            s["sale_number"], s["name"], s["customer_name"],
+            float(s["quantity"]), float(s["total_amount"]), float(s["profit_amount"]),
+            s["payment_type"], s["created_at"].strftime("%d.%m.%Y %H:%M") if s["created_at"] else ""
+        ])
+
+    data_bytes = buf.getvalue().encode("utf-8-sig")
+    doc = BufferedInputFile(data_bytes, filename=f"Hisobot_{period_month}.csv")
+    await message.answer_document(doc, caption=f"📊 <b>{period_month}</b> oyi uchun Excel (CSV) hisobot", parse_mode="HTML")
 
 
 @dp.message(F.text == "📊 Mening davomatim va oyligim")
@@ -710,14 +990,7 @@ async def set_report_time(message: types.Message):
             raise ValueError("Vaqt xato")
         formatted = f"{h_int:02d}:{m_int:02d}"
         async with pool.acquire() as conn:
-            await conn.execute(
-                """
-                INSERT INTO bot_settings (key, value)
-                VALUES ('daily_report_time', $1)
-                ON CONFLICT (key) DO UPDATE SET value = $1
-                """,
-                formatted,
-            )
+            await set_setting(conn, "daily_report_time", formatted)
         await message.answer(
             f"✅ Kunlik avtomat hisobot vaqti <b>{formatted}</b> (Toshkent vaqti) ga sozlandi!",
             parse_mode="HTML",
@@ -1071,7 +1344,7 @@ async def add_employee_cmd(message: types.Message):
         )
 
 
-# --- WEB DASHBOARD & REST API ---
+# --- WEB DASHBOARD, PWA & REST API ---
 def check_auth(request: web.Request) -> bool:
     pin = request.headers.get("X-Admin-Pin") or request.query.get("pin")
     return pin == WEB_PIN
@@ -1084,6 +1357,86 @@ async def serve_dashboard(request: web.Request):
     return web.Response(text="index.html topilmadi", status=404)
 
 
+async def serve_manifest(request: web.Request):
+    comp_name = "Osytems"
+    try:
+        async with pool.acquire() as conn:
+            val = await conn.fetchval("SELECT value FROM bot_settings WHERE key = 'company_name'")
+            if val:
+                comp_name = val
+    except Exception:
+        pass
+    letter = comp_name.strip()[:1].upper() or "O"
+    svg_icon = (
+        f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'>"
+        f"<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>"
+        f"<stop offset='0%' stop-color='#2563eb'/><stop offset='100%' stop-color='#7c3aed'/>"
+        f"</linearGradient></defs>"
+        f"<rect width='512' height='512' rx='112' fill='url(#g)'/>"
+        f"<text x='50%' y='54%' dominant-baseline='middle' text-anchor='middle' "
+        f"fill='white' font-family='sans-serif' font-size='260' font-weight='bold'>{letter}</text>"
+        f"</svg>"
+    )
+    icon_uri = "data:image/svg+xml;utf8," + svg_icon.replace("#", "%23")
+    manifest = {
+        "name": f"{comp_name} — Korxona Boshqaruvi",
+        "short_name": comp_name,
+        "start_url": "/",
+        "display": "standalone",
+        "background_color": "#0f172a",
+        "theme_color": "#2563eb",
+        "icons": [
+            {"src": icon_uri, "sizes": "192x192", "type": "image/svg+xml"},
+            {"src": icon_uri, "sizes": "512x512", "type": "image/svg+xml"},
+        ],
+    }
+    return web.Response(text=json.dumps(manifest), content_type="application/manifest+json")
+
+
+async def serve_sw(request: web.Request):
+    sw_js = """
+    self.addEventListener('install', (e) => { self.skipWaiting(); });
+    self.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });
+    self.addEventListener('fetch', (e) => {
+      e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+    });
+    """
+    return web.Response(text=sw_js, content_type="application/javascript")
+
+
+async def api_public_branding(request: web.Request):
+    async with pool.acquire() as conn:
+        cfg = await get_settings_map(conn)
+    return web.json_response({
+        "company_name": cfg.get("company_name", "Osytems"),
+        "company_tagline": cfg.get("company_tagline", "ERP Boshqaruv Tizimi"),
+    })
+
+
+async def api_update_settings(request: web.Request):
+    if not check_auth(request):
+        return web.json_response({"error": "Ruxsat yo'q"}, status=401)
+    data = await request.json()
+    allowed = {
+        "company_name",
+        "company_tagline",
+        "admin_name",
+        "admin_role",
+        "office_lat",
+        "office_lon",
+        "office_radius_m",
+        "daily_report_time",
+    }
+    try:
+        async with pool.acquire() as conn:
+            for k, v in data.items():
+                if k in allowed:
+                    await set_setting(conn, k, str(v).strip())
+        return web.json_response({"ok": True})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=400)
+
+
 async def api_overview(request: web.Request):
     if not check_auth(request):
         return web.json_response({"error": "Noto'g'ri PIN kod"}, status=401)
@@ -1092,7 +1445,14 @@ async def api_overview(request: web.Request):
     period_month = request.query.get("month") or now_local.strftime("%Y-%m")
     today_local = now_local.date()
 
+    d_from_str = (request.query.get("date_from") or "").strip()
+    d_to_str = (request.query.get("date_to") or "").strip()
+    d_from = date.fromisoformat(d_from_str) if d_from_str else None
+    d_to = date.fromisoformat(d_to_str) if d_to_str else None
+
     async with pool.acquire() as conn:
+        cfg = await get_settings_map(conn)
+
         employees = await conn.fetch(
             """
             SELECT e.id, e.full_name, e.phone, e.telegram_id, e.role, e.salary_type, e.base_rate,
@@ -1132,8 +1492,12 @@ async def api_overview(request: web.Request):
             FROM production_orders p
             JOIN items i ON p.finished_item_id = i.id
             LEFT JOIN employees e ON p.worker_id = e.id
-            ORDER BY p.id DESC LIMIT 20
-            """
+            WHERE ($1::date IS NULL OR (p.completed_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tashkent')::date >= $1::date)
+              AND ($2::date IS NULL OR (p.completed_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tashkent')::date <= $2::date)
+            ORDER BY p.id DESC LIMIT 60
+            """,
+            d_from,
+            d_to,
         )
         sales_rows = await conn.fetch(
             """
@@ -1142,14 +1506,35 @@ async def api_overview(request: web.Request):
                    s.payment_type, s.paid_amount, s.created_at
             FROM sales s
             JOIN items i ON s.item_id = i.id
-            ORDER BY s.id DESC LIMIT 25
-            """
+            WHERE ($1::date IS NULL OR (s.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tashkent')::date >= $1::date)
+              AND ($2::date IS NULL OR (s.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tashkent')::date <= $2::date)
+            ORDER BY s.id DESC LIMIT 100
+            """,
+            d_from,
+            d_to,
         )
         cash_rows = await conn.fetch(
             """
             SELECT id, tx_type, category, payment_method, amount, description, created_at
             FROM cash_transactions
-            ORDER BY id DESC LIMIT 25
+            WHERE ($1::date IS NULL OR (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tashkent')::date >= $1::date)
+              AND ($2::date IS NULL OR (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tashkent')::date <= $2::date)
+            ORDER BY id DESC LIMIT 100
+            """,
+            d_from,
+            d_to,
+        )
+        debtor_rows = await conn.fetch(
+            """
+            SELECT customer_name,
+                   COUNT(*) AS unpaid_count,
+                   COALESCE(SUM(total_amount), 0) AS total_billed,
+                   COALESCE(SUM(paid_amount), 0) AS total_paid,
+                   COALESCE(SUM(total_amount - paid_amount), 0) AS remaining_debt
+            FROM sales
+            WHERE total_amount > paid_amount
+            GROUP BY customer_name
+            ORDER BY remaining_debt DESC
             """
         )
         payroll_rows = await compute_payroll(conn, period_month)
@@ -1159,16 +1544,84 @@ async def api_overview(request: web.Request):
             FROM payroll_transactions pt
             JOIN employees e ON pt.employee_id = e.id
             WHERE pt.period_month = $1
-            ORDER BY pt.id DESC LIMIT 30
+            ORDER BY pt.id DESC LIMIT 50
             """,
             period_month,
         )
 
-        cash_in = await conn.fetchval("SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE tx_type = 'IN'")
-        cash_out = await conn.fetchval("SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE tx_type = 'OUT'")
-        total_sales = await conn.fetchval("SELECT COALESCE(SUM(total_amount), 0) FROM sales")
-        gross_profit = await conn.fetchval("SELECT COALESCE(SUM(profit_amount), 0) FROM sales")
-        total_debt = await conn.fetchval("SELECT COALESCE(SUM(total_amount - paid_amount), 0) FROM sales WHERE total_amount > paid_amount")
+        cash_in_all = await conn.fetchval("SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE tx_type = 'IN'")
+        cash_out_all = await conn.fetchval("SELECT COALESCE(SUM(amount), 0) FROM cash_transactions WHERE tx_type = 'OUT'")
+        total_debt_all = await conn.fetchval("SELECT COALESCE(SUM(total_amount - paid_amount), 0) FROM sales WHERE total_amount > paid_amount")
+
+        period_sales = await conn.fetchval(
+            """
+            SELECT COALESCE(SUM(total_amount), 0) FROM sales
+            WHERE ($1::date IS NULL OR (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tashkent')::date >= $1::date)
+              AND ($2::date IS NULL OR (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tashkent')::date <= $2::date)
+            """,
+            d_from,
+            d_to,
+        )
+        period_gross = await conn.fetchval(
+            """
+            SELECT COALESCE(SUM(profit_amount), 0) FROM sales
+            WHERE ($1::date IS NULL OR (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tashkent')::date >= $1::date)
+              AND ($2::date IS NULL OR (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tashkent')::date <= $2::date)
+            """,
+            d_from,
+            d_to,
+        )
+        period_out = await conn.fetchval(
+            """
+            SELECT COALESCE(SUM(amount), 0) FROM cash_transactions
+            WHERE tx_type = 'OUT'
+              AND ($1::date IS NULL OR (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tashkent')::date >= $1::date)
+              AND ($2::date IS NULL OR (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tashkent')::date <= $2::date)
+            """,
+            d_from,
+            d_to,
+        )
+
+        chart_end = d_to or today_local
+        chart_start = chart_end - timedelta(days=13)
+        chart_sales_rows = await conn.fetch(
+            """
+            SELECT (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tashkent')::date AS d,
+                   COALESCE(SUM(total_amount), 0) AS s_sum,
+                   COALESCE(SUM(profit_amount), 0) AS gp_sum
+            FROM sales
+            WHERE (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tashkent')::date BETWEEN $1 AND $2
+            GROUP BY d
+            """,
+            chart_start,
+            chart_end,
+        )
+        chart_exp_rows = await conn.fetch(
+            """
+            SELECT (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tashkent')::date AS d,
+                   COALESCE(SUM(amount), 0) AS e_sum
+            FROM cash_transactions
+            WHERE tx_type = 'OUT'
+              AND (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tashkent')::date BETWEEN $1 AND $2
+            GROUP BY d
+            """,
+            chart_start,
+            chart_end,
+        )
+
+    s_map = {r["d"]: (float(r["s_sum"]), float(r["gp_sum"])) for r in chart_sales_rows}
+    e_map = {r["d"]: float(r["e_sum"]) for r in chart_exp_rows}
+    daily_chart = []
+    for i in range(14):
+        cur_d = chart_start + timedelta(days=i)
+        sv, gpv = s_map.get(cur_d, (0.0, 0.0))
+        ev = e_map.get(cur_d, 0.0)
+        daily_chart.append({
+            "label": cur_d.strftime("%d.%m"),
+            "sales": round(sv, 2),
+            "expenses": round(ev, 2),
+            "profit": round(gpv - ev, 2),
+        })
 
     emp_list = []
     for e in employees:
@@ -1246,6 +1699,16 @@ async def api_overview(request: web.Request):
             "created_at": c["created_at"].strftime("%d.%m %H:%M") if c["created_at"] else "",
         })
 
+    debtors_list = []
+    for d in debtor_rows:
+        debtors_list.append({
+            "customer_name": d["customer_name"],
+            "unpaid_count": int(d["unpaid_count"]),
+            "total_billed": float(d["total_billed"]),
+            "total_paid": float(d["total_paid"]),
+            "remaining_debt": float(d["remaining_debt"]),
+        })
+
     ptx_list = []
     for pt in payroll_txs:
         ptx_list.append({
@@ -1260,24 +1723,37 @@ async def api_overview(request: web.Request):
         })
 
     finance_summary = {
-        "cash_balance": float(cash_in) - float(cash_out),
-        "cash_in": float(cash_in),
-        "cash_out": float(cash_out),
-        "total_sales": float(total_sales),
-        "gross_profit": float(gross_profit),
-        "net_profit": float(gross_profit) - float(cash_out),
-        "total_debt": float(total_debt),
+        "cash_balance": float(cash_in_all) - float(cash_out_all),
+        "total_debt": float(total_debt_all),
+        "total_sales": float(period_sales),
+        "gross_profit": float(period_gross),
+        "cash_out": float(period_out),
+        "net_profit": float(period_gross) - float(period_out),
+    }
+
+    settings_out = {
+        "company_name": cfg.get("company_name", "Osytems"),
+        "company_tagline": cfg.get("company_tagline", "ERP Boshqaruv Tizimi"),
+        "admin_name": cfg.get("admin_name", "Rahbar (Admin)"),
+        "admin_role": cfg.get("admin_role", "Bosh direktor / Admin"),
+        "office_lat": cfg.get("office_lat", ""),
+        "office_lon": cfg.get("office_lon", ""),
+        "office_radius_m": cfg.get("office_radius_m", "200"),
+        "daily_report_time": cfg.get("daily_report_time", "20:00"),
     }
 
     return web.json_response({
         "period_month": period_month,
+        "settings": settings_out,
         "employees": emp_list,
         "items": item_list,
         "recipes": rec_list,
         "orders": ord_list,
         "sales": sales_list,
+        "debtors": debtors_list,
         "cash_transactions": cash_list,
         "finance": finance_summary,
+        "daily_chart": daily_chart,
         "payroll": payroll_rows,
         "payroll_transactions": ptx_list,
     })
@@ -1388,16 +1864,42 @@ async def api_stock_in(request: web.Request):
         return web.json_response({"error": "Ruxsat yo'q"}, status=401)
     data = await request.json()
     try:
+        item_id = int(data["item_id"])
+        qty = float(data["quantity"])
+        unit_price = float(data.get("unit_price", 0))
+        deduct_cash = bool(data.get("deduct_cash", False))
+        payment_method = data.get("payment_method", "naqd")
+
+        if qty <= 0 or unit_price < 0:
+            return web.json_response({"error": "Miqdor musbat bo'lishi kerak"}, status=400)
+
         async with pool.acquire() as conn:
-            await conn.execute(
-                """
-                INSERT INTO stock_movements (warehouse_id, item_id, movement_type, quantity, unit_price, reference_type)
-                VALUES (1, $1, 'IN', $2, $3, 'purchase_web')
-                """,
-                int(data["item_id"]),
-                float(data["quantity"]),
-                float(data.get("unit_price", 0)),
-            )
+            async with conn.transaction():
+                item = await conn.fetchrow("SELECT name, unit FROM items WHERE id = $1", item_id)
+                if not item:
+                    return web.json_response({"error": "Pozitsiya topilmadi"}, status=404)
+
+                await conn.execute(
+                    """
+                    INSERT INTO stock_movements (warehouse_id, item_id, movement_type, quantity, unit_price, reference_type)
+                    VALUES (1, $1, 'IN', $2, $3, 'purchase_web')
+                    """,
+                    item_id,
+                    qty,
+                    unit_price,
+                )
+
+                total_cost = round(qty * unit_price, 2)
+                if deduct_cash and total_cost > 0:
+                    await conn.execute(
+                        """
+                        INSERT INTO cash_transactions (tx_type, category, payment_method, amount, description)
+                        VALUES ('OUT', 'Xomashyo xaridi', $1, $2, $3)
+                        """,
+                        payment_method,
+                        total_cost,
+                        f"Ombor kirimi: {item['name']} ({qty:g} {item['unit']})",
+                    )
         return web.json_response({"ok": True})
     except Exception as e:
         return web.json_response({"error": str(e)}, status=400)
@@ -1507,7 +2009,6 @@ async def api_produce(request: web.Request):
 
 
 async def api_delete_production(request: web.Request):
-    """Ishlab chiqarish partiyasini bekor qiladi: xomashyoni omborga qaytaradi, tayyor mahsulotni ayiradi."""
     if not check_auth(request):
         return web.json_response({"error": "Ruxsat yo'q"}, status=401)
     order_id = int(request.match_info["id"])
@@ -1635,7 +2136,6 @@ async def api_sell(request: web.Request):
 
 
 async def api_delete_sale(request: web.Request):
-    """Sotuvni bekor qiladi: mahsulotni omborga qaytaradi, kassadagi tushumni o'chiradi."""
     if not check_auth(request):
         return web.json_response({"error": "Ruxsat yo'q"}, status=401)
     sale_id = int(request.match_info["id"])
@@ -1703,7 +2203,6 @@ async def api_expense(request: web.Request):
 
 
 async def api_delete_cash(request: web.Request):
-    """Kassa kirim-chiqim yozuvini o'chiradi."""
     if not check_auth(request):
         return web.json_response({"error": "Ruxsat yo'q"}, status=401)
     cash_id = int(request.match_info["id"])
@@ -1716,12 +2215,15 @@ async def api_delete_cash(request: web.Request):
 
 
 async def api_pay_debt(request: web.Request):
+    """Nasiya qarzini to'liq yoki qisman (bo'lib-bo'lib) yopadi."""
     if not check_auth(request):
         return web.json_response({"error": "Ruxsat yo'q"}, status=401)
     data = await request.json()
     try:
         sale_id = int(data["sale_id"])
         method = data.get("payment_method", "naqd")
+        raw_amount = data.get("amount")
+
         async with pool.acquire() as conn:
             async with conn.transaction():
                 sale = await conn.fetchrow(
@@ -1730,24 +2232,38 @@ async def api_pay_debt(request: web.Request):
                 )
                 if not sale:
                     return web.json_response({"error": "Sotuv topilmadi"}, status=404)
-                debt = float(sale["total_amount"]) - float(sale["paid_amount"])
+                debt = round(float(sale["total_amount"]) - float(sale["paid_amount"]), 2)
                 if debt <= 0:
                     return web.json_response({"error": "Bu sotuvda qarz qolmagan"}, status=400)
 
+                if raw_amount is not None and str(raw_amount).strip() != "":
+                    pay_amt = round(float(raw_amount), 2)
+                    if pay_amt <= 0:
+                        return web.json_response({"error": "To'lov summasi musbat bo'lishi kerak"}, status=400)
+                    if pay_amt > debt:
+                        pay_amt = debt
+                else:
+                    pay_amt = debt
+
+                new_paid = round(float(sale["paid_amount"]) + pay_amt, 2)
+                rem_after = round(float(sale["total_amount"]) - new_paid, 2)
+
                 await conn.execute(
-                    "UPDATE sales SET paid_amount = total_amount WHERE id = $1",
+                    "UPDATE sales SET paid_amount = $1 WHERE id = $2",
+                    new_paid,
                     sale_id,
                 )
+                status_note = "to'liq yopildi" if rem_after <= 0 else f"qisman to'lov (qoldiq: {rem_after:,.0f} so'm)"
                 await conn.execute(
                     """
                     INSERT INTO cash_transactions (tx_type, category, payment_method, amount, description)
                     VALUES ('IN', 'Nasiya qarz tolovi', $1, $2, $3)
                     """,
                     method,
-                    debt,
-                    f"{sale['sale_number']} ({sale['customer_name']}) qarzi yopildi",
+                    pay_amt,
+                    f"{sale['sale_number']} ({sale['customer_name']}) — {status_note}",
                 )
-        return web.json_response({"ok": True})
+        return web.json_response({"ok": True, "paid": pay_amt, "remaining": rem_after})
     except Exception as e:
         return web.json_response({"error": str(e)}, status=400)
 
@@ -1820,7 +2336,6 @@ async def api_payroll_tx(request: web.Request):
 
 
 async def api_delete_payroll_tx(request: web.Request):
-    """Avans, mukofot, jarima yoki oylik to'lov yozuvini o'chiradi (kassadan yechilgan bo'lsa pulni qaytaradi)."""
     if not check_auth(request):
         return web.json_response({"error": "Ruxsat yo'q"}, status=401)
     pt_id = int(request.match_info["id"])
@@ -1867,6 +2382,10 @@ async def api_delete_payroll_tx(request: web.Request):
 async def start_web_server():
     app = web.Application()
     app.router.add_get("/", serve_dashboard)
+    app.router.add_get("/manifest.json", serve_manifest)
+    app.router.add_get("/sw.js", serve_sw)
+    app.router.add_get("/api/public-branding", api_public_branding)
+    app.router.add_post("/api/settings", api_update_settings)
     app.router.add_get("/api/overview", api_overview)
     app.router.add_post("/api/employees", api_add_employee)
     app.router.add_delete("/api/employees/{id}", api_delete_employee)
