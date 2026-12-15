@@ -36,7 +36,7 @@
         <h1 class="text-xl md:text-2xl font-bold text-white flex items-center gap-2">
           <span>🏭</span> Korxona Boshqaruv Paneli
         </h1>
-        <p class="text-xs text-slate-400">Real vaqt rejimida HR, Davomat, Ombor va Ishlab chiqarish</p>
+        <p class="text-xs text-slate-400">Real vaqt rejimida Sotuv, Moliya, Ombor va HR</p>
       </div>
       <div class="flex items-center gap-2">
         <button type="button" onclick="loadData()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium">
@@ -51,27 +51,31 @@
     <!-- KPI KARTALAR -->
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3 my-5">
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-        <p class="text-xs text-slate-400">Faol xodimlar</p>
-        <p id="kpiTotalEmp" class="text-2xl font-bold text-white mt-1">0</p>
+        <p class="text-xs text-slate-400">💵 Kassa qoldig‘i</p>
+        <p id="kpiCash" class="text-xl md:text-2xl font-bold text-emerald-400 mt-1">0 so‘m</p>
       </div>
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-        <p class="text-xs text-slate-400">Bugun ishga kelgan</p>
-        <p id="kpiPresentEmp" class="text-2xl font-bold text-emerald-400 mt-1">0</p>
+        <p class="text-xs text-slate-400">💎 Sof foyda</p>
+        <p id="kpiProfit" class="text-xl md:text-2xl font-bold text-sky-400 mt-1">0 so‘m</p>
       </div>
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-        <p class="text-xs text-slate-400">Ombor nomenklaturasi</p>
-        <p id="kpiItems" class="text-2xl font-bold text-sky-400 mt-1">0</p>
+        <p class="text-xs text-slate-400">⏳ Mijozlar qarzi (Nasiya)</p>
+        <p id="kpiDebt" class="text-xl md:text-2xl font-bold text-amber-400 mt-1">0 so‘m</p>
       </div>
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-        <p class="text-xs text-slate-400">Kam qolgan zaxira</p>
-        <p id="kpiLowStock" class="text-2xl font-bold text-amber-400 mt-1">0</p>
+        <p class="text-xs text-slate-400">👥 Ishga kelganlar</p>
+        <p id="kpiPresentEmp" class="text-xl md:text-2xl font-bold text-white mt-1">0 / 0</p>
       </div>
     </div>
 
     <!-- TAB TUGMALARI -->
     <div class="flex flex-wrap gap-2 mb-5">
-      <button type="button" onclick="switchTab('warehouse')" id="tabBtn-warehouse"
+      <button type="button" onclick="switchTab('finance')" id="tabBtn-finance"
         class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-emerald-600 text-white">
+        💰 Sotuv va Kassa
+      </button>
+      <button type="button" onclick="switchTab('warehouse')" id="tabBtn-warehouse"
+        class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300">
         📦 Ombor va Ishlab chiqarish
       </button>
       <button type="button" onclick="switchTab('hr')" id="tabBtn-hr"
@@ -80,8 +84,125 @@
       </button>
     </div>
 
-    <!-- 1. OMBOR VA ISHLAB CHIQARISH TAB -->
-    <div id="tab-warehouse" class="space-y-6">
+    <!-- 1. SOTUV VA KASSA (MOLIYA) TAB -->
+    <div id="tab-finance" class="space-y-6">
+      <div class="grid md:grid-cols-2 gap-4">
+        <!-- SOTUV QILISH -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <h2 class="font-semibold text-white mb-3">🛒 Yangi sotuv (Ombordan avtomat ayriladi)</h2>
+          <div class="space-y-2.5">
+            <select id="sellItem" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm"></select>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="sellQty" type="number" step="any" placeholder="Sotilgan miqdor"
+                class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+              <input id="sellPrice" type="number" step="any" placeholder="1 birlik sotuv narxi"
+                class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="sellCustomer" type="text" placeholder="Mijoz ismi (ixtiyoriy)"
+                class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+              <select id="sellPayType" class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm">
+                <option value="naqd">💵 Naqd pul</option>
+                <option value="karta">💳 Karta / O‘tkazma</option>
+                <option value="nasiya">⏳ Nasiya (Qarzga)</option>
+              </select>
+            </div>
+            <button type="button" onclick="submitSell()"
+              class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-medium text-sm">
+              Sotuvni rasmiylashtirish
+            </button>
+          </div>
+        </div>
+
+        <!-- KASSA XARAJAT / KIRIM -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <h2 class="font-semibold text-white mb-3">💸 Kassa harakati (Xarajat yoki qo‘shimcha kirim)</h2>
+          <div class="space-y-2.5">
+            <div class="grid grid-cols-2 gap-2">
+              <select id="expType" class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm">
+                <option value="OUT">➖ Xarajat (Chiqim)</option>
+                <option value="IN">➕ Qo‘shimcha kirim</option>
+              </select>
+              <select id="expCategory" class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm">
+                <option value="Xomashyo va yuk tashish">🚚 Yuk tashish / Transport</option>
+                <option value="Kommunal va ijara">⚡ Elektr / Gaz / Ijara</option>
+                <option value="Oylik va avans">👷 Oylik / Avans</option>
+                <option value="Tushlik va xo‘jalik">🍽 Tushlik / Xo‘jalik</option>
+                <option value="Boshqa operatsiya">📌 Boshqa operatsiya</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="expAmount" type="number" step="any" placeholder="Summa (so‘m)"
+                class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+              <select id="expMethod" class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm">
+                <option value="naqd">💵 Naqd kassa</option>
+                <option value="karta">💳 Karta hisob</option>
+              </select>
+            </div>
+            <input id="expDesc" type="text" placeholder="Izoh (masalan: Benzinda yetkazib berish)"
+              class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+            <button type="button" onclick="submitExpense()"
+              class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 font-medium text-sm">
+              Kassaga yozish
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MOLIYA QISQACHA PANEL -->
+      <div class="grid grid-cols-3 gap-3">
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3 text-center">
+          <p class="text-xs text-slate-400">Jami savdo aylanmasi</p>
+          <p id="finTotalSales" class="text-base md:text-lg font-bold text-white mt-0.5">0</p>
+        </div>
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3 text-center">
+          <p class="text-xs text-slate-400">Yalpi foyda (Tannarxsiz)</p>
+          <p id="finGrossProfit" class="text-base md:text-lg font-bold text-emerald-400 mt-0.5">0</p>
+        </div>
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3 text-center">
+          <p class="text-xs text-slate-400">Jami xarajatlar</p>
+          <p id="finTotalOut" class="text-base md:text-lg font-bold text-rose-400 mt-0.5">0</p>
+        </div>
+      </div>
+
+      <!-- SOTUVLAR VA NASIYALAR JADVALI -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 overflow-x-auto">
+        <h2 class="font-semibold text-white mb-3">🧾 Oxirgi sotuvlar va Sof foyda tahlili</h2>
+        <table class="w-full text-left text-sm">
+          <thead class="text-xs text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2 pr-3">Chek / Vaqt</th>
+              <th class="py-2 pr-3">Mijoz</th>
+              <th class="py-2 pr-3">Mahsulot</th>
+              <th class="py-2 pr-3">Jami summa</th>
+              <th class="py-2 pr-3">Sof foyda</th>
+              <th class="py-2">To‘lov / Holat</th>
+            </tr>
+          </thead>
+          <tbody id="salesTable" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+
+      <!-- KASSA TARIXI JADVALI -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 overflow-x-auto">
+        <h2 class="font-semibold text-white mb-3">📒 Kassa kirim-chiqim daftari</h2>
+        <table class="w-full text-left text-sm">
+          <thead class="text-xs text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2 pr-3">Vaqt</th>
+              <th class="py-2 pr-3">Yo‘nalish</th>
+              <th class="py-2 pr-3">Summa</th>
+              <th class="py-2 pr-3">Usul</th>
+              <th class="py-2">Izoh</th>
+            </tr>
+          </thead>
+          <tbody id="cashTable" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 2. OMBOR VA ISHLAB CHIQARISH TAB -->
+    <div id="tab-warehouse" class="hidden space-y-6">
       <div class="grid md:grid-cols-2 gap-4">
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
           <h2 class="font-semibold text-white mb-3">📥 Omborga kirim qilish</h2>
@@ -90,7 +211,7 @@
             <div class="grid grid-cols-2 gap-2">
               <input id="inQty" type="number" step="any" placeholder="Miqdor"
                 class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
-              <input id="inPrice" type="number" step="any" placeholder="1 birlik narxi (so'm)"
+              <input id="inPrice" type="number" step="any" placeholder="1 birlik narxi (so‘m)"
                 class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
             </div>
             <button type="button" onclick="submitStockIn()"
@@ -119,7 +240,7 @@
       </div>
 
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 overflow-x-auto">
-        <h2 class="font-semibold text-white mb-3">📊 Joriy ombor qoldig'i</h2>
+        <h2 class="font-semibold text-white mb-3">📊 Joriy ombor qoldig‘i</h2>
         <table class="w-full text-left text-sm">
           <thead class="text-xs text-slate-400 border-b border-slate-800">
             <tr>
@@ -148,11 +269,11 @@
             </div>
             <input id="newName" placeholder="Mahsulot nomi" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
             <div class="grid grid-cols-2 gap-2">
-              <input id="newUnit" placeholder="O'lchov (kg, dona, l)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+              <input id="newUnit" placeholder="O‘lchov (kg, dona, l)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
               <input id="newAlert" type="number" placeholder="Min. ogohlantirish" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
             </div>
             <button type="button" onclick="submitNewItem()" class="w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 font-medium text-sm">
-              Katalogga qo'shish
+              Katalogga qo‘shish
             </button>
           </div>
         </div>
@@ -164,7 +285,7 @@
             <select id="bomMat" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm"></select>
             <div class="grid grid-cols-2 gap-2">
               <input id="bomQty" type="number" step="any" placeholder="1 birlikka sarf" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
-              <input id="bomWaste" type="number" step="any" placeholder="Yo'qotish % (masalan 2)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+              <input id="bomWaste" type="number" step="any" placeholder="Yo‘qotish % (masalan 2)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
             </div>
             <button type="button" onclick="submitBom()" class="w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 font-medium text-sm">
               Retsepturani saqlash
@@ -190,10 +311,10 @@
       </div>
     </div>
 
-    <!-- 2. XODIMLAR VA DAVOMAT TAB -->
+    <!-- 3. XODIMLAR VA DAVOMAT TAB -->
     <div id="tab-hr" class="hidden space-y-6">
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <h2 class="font-semibold text-white mb-3">➕ Yangi xodim qo'shish</h2>
+        <h2 class="font-semibold text-white mb-3">➕ Yangi xodim qo‘shish</h2>
         <div class="grid md:grid-cols-3 gap-2.5">
           <input id="empName" placeholder="F.I.Sh (Ali Valiyev)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
           <input id="empPhone" placeholder="Telefon (998901234567)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
@@ -209,15 +330,15 @@
             <option value="fixed">Oklad (fixed)</option>
             <option value="piecework">Ishbay (piecework)</option>
           </select>
-          <input id="empRate" type="number" placeholder="Stavka (so'm)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+          <input id="empRate" type="number" placeholder="Stavka (so‘m)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
         </div>
         <button type="button" onclick="submitNewEmployee()" class="mt-3 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-medium text-sm">
-          Xodimni bazaga qo'shish
+          Xodimni bazaga qo‘shish
         </button>
       </div>
 
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 overflow-x-auto">
-        <h2 class="font-semibold text-white mb-3">📋 Bugungi davomat va xodimlar ro'yxati</h2>
+        <h2 class="font-semibold text-white mb-3">📋 Bugungi davomat va xodimlar ro‘yxati</h2>
         <table class="w-full text-left text-sm">
           <thead class="text-xs text-slate-400 border-b border-slate-800">
             <tr>
@@ -237,6 +358,10 @@
   <script>
     const urlParams = new URLSearchParams(window.location.search);
     let PIN = urlParams.get("pin") || localStorage.getItem("erp_pin") || "";
+
+    function fmt(n) {
+      return Math.round(Number(n || 0)).toLocaleString("ru-RU") + " so‘m";
+    }
 
     function login() {
       const raw = document.getElementById("pinInput").value;
@@ -261,11 +386,11 @@
     }
 
     function switchTab(name) {
-      document.getElementById("tab-warehouse").classList.toggle("hidden", name !== "warehouse");
-      document.getElementById("tab-hr").classList.toggle("hidden", name !== "hr");
-      document.querySelectorAll(".tab-btn").forEach(b => {
-        b.classList.remove("bg-emerald-600", "text-white");
-        b.classList.add("bg-slate-800", "text-slate-300");
+      ["finance", "warehouse", "hr"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
+        const btn = document.getElementById("tabBtn-" + t);
+        btn.classList.remove("bg-emerald-600", "text-white");
+        btn.classList.add("bg-slate-800", "text-slate-300");
       });
       const active = document.getElementById("tabBtn-" + name);
       active.classList.remove("bg-slate-800", "text-slate-300");
@@ -298,18 +423,53 @@
         document.getElementById("loginBox").classList.add("hidden");
         document.getElementById("app").classList.remove("hidden");
 
-        document.getElementById("kpiTotalEmp").textContent = data.employees.length;
-        document.getElementById("kpiPresentEmp").textContent = data.employees.filter(e => e.check_in).length;
-        document.getElementById("kpiItems").textContent = data.items.length;
-        document.getElementById("kpiLowStock").textContent = data.items.filter(i => i.min_stock_alert > 0 && i.quantity <= i.min_stock_alert).length;
+        const fin = data.finance || {};
+        document.getElementById("kpiCash").textContent = fmt(fin.cash_balance);
+        document.getElementById("kpiProfit").textContent = fmt(fin.net_profit);
+        document.getElementById("kpiDebt").textContent = fmt(fin.total_debt);
+        const present = data.employees.filter(e => e.check_in).length;
+        document.getElementById("kpiPresentEmp").textContent = present + " / " + data.employees.length;
+
+        document.getElementById("finTotalSales").textContent = fmt(fin.total_sales);
+        document.getElementById("finGrossProfit").textContent = fmt(fin.gross_profit);
+        document.getElementById("finTotalOut").textContent = fmt(fin.cash_out);
 
         const allOpts = data.items.map(i => `<option value="${i.id}">[${i.sku}] ${i.name} (${i.quantity} ${i.unit})</option>`).join("");
-        const finOpts = data.items.filter(i => i.item_type !== "raw_material").map(i => `<option value="${i.id}">[${i.sku}] ${i.name}</option>`).join("");
+        const finOpts = data.items.filter(i => i.item_type !== "raw_material").map(i => `<option value="${i.id}">[${i.sku}] ${i.name} (${i.quantity} ${i.unit})</option>`).join("");
         const matOpts = data.items.filter(i => i.item_type === "raw_material").map(i => `<option value="${i.id}">[${i.sku}] ${i.name}</option>`).join("");
+
+        document.getElementById("sellItem").innerHTML = finOpts || allOpts;
         document.getElementById("inItem").innerHTML = allOpts;
         document.getElementById("prodItem").innerHTML = finOpts || allOpts;
         document.getElementById("bomFin").innerHTML = finOpts || allOpts;
         document.getElementById("bomMat").innerHTML = matOpts || allOpts;
+
+        document.getElementById("salesTable").innerHTML = (data.sales || []).map(s => {
+          const isDebt = s.debt_amount > 0;
+          const badge = isDebt
+            ? `<span class="px-2 py-0.5 rounded bg-amber-950 text-amber-300 text-xs">⏳ Qarz: ${fmt(s.debt_amount)}</span>
+               <button type="button" onclick="payDebt(${s.id})" class="ml-1 px-2 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-xs">Yopish</button>`
+            : `<span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 text-xs">✅ ${s.payment_type.toUpperCase()}</span>`;
+          return `<tr>
+            <td class="py-2.5 pr-3 text-xs"><div class="font-mono text-slate-300">${s.sale_number}</div><div class="text-slate-500">${s.created_at}</div></td>
+            <td class="py-2.5 pr-3 font-medium">${s.customer_name}</td>
+            <td class="py-2.5 pr-3">${s.item_name} <span class="text-slate-400">(${s.quantity} ${s.unit})</span></td>
+            <td class="py-2.5 pr-3 font-semibold">${fmt(s.total_amount)}</td>
+            <td class="py-2.5 pr-3 text-sky-400 font-semibold">+${fmt(s.profit_amount)}</td>
+            <td class="py-2.5">${badge}</td>
+          </tr>`;
+        }).join("") || `<tr><td colspan="6" class="py-4 text-center text-slate-500">Hali sotuv amalga oshirilmagan</td></tr>`;
+
+        document.getElementById("cashTable").innerHTML = (data.cash_transactions || []).map(c => {
+          const isIn = c.tx_type === "IN";
+          return `<tr>
+            <td class="py-2 pr-3 text-xs text-slate-400">${c.created_at}</td>
+            <td class="py-2 pr-3 text-xs font-medium">${c.category}</td>
+            <td class="py-2 pr-3 font-bold ${isIn ? "text-emerald-400" : "text-rose-400"}">${isIn ? "+" : "-"}${fmt(c.amount)}</td>
+            <td class="py-2 pr-3 text-xs uppercase text-slate-300">${c.payment_method}</td>
+            <td class="py-2 text-xs text-slate-400">${c.description || "—"}</td>
+          </tr>`;
+        }).join("") || `<tr><td colspan="5" class="py-4 text-center text-slate-500">Kassa yozuvlari mavjud emas</td></tr>`;
 
         const typeMap = { raw_material: "Xomashyo", finished: "Tayyor", semi_finished: "Yarim tayyor" };
         document.getElementById("stockTable").innerHTML = data.items.map(i => {
@@ -319,9 +479,9 @@
             <td class="py-2.5 pr-3 font-medium">${i.name}</td>
             <td class="py-2.5 pr-3 text-slate-400 text-xs">${typeMap[i.item_type] || i.item_type}</td>
             <td class="py-2.5 pr-3 font-bold">${i.quantity} ${i.unit}</td>
-            <td class="py-2.5">${low ? '<span class="px-2 py-0.5 rounded bg-amber-950 text-amber-300 text-xs">⚠️ Kam</span>' : '<span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 text-xs">Yetarli</span>'}</td>
+            <td class="py-2.5">${low ? `<span class="px-2 py-0.5 rounded bg-amber-950 text-amber-300 text-xs">⚠️ Kam</span>` : `<span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 text-xs">Yetarli</span>`}</td>
           </tr>`;
-        }).join("") || '<tr><td colspan="5" class="py-4 text-center text-slate-500">Hali mahsulot kiritilmagan</td></tr>';
+        }).join("") || `<tr><td colspan="5" class="py-4 text-center text-slate-500">Hali mahsulot kiritilmagan</td></tr>`;
 
         document.getElementById("ordersTable").innerHTML = data.orders.map(o => `<tr>
           <td class="py-2 pr-3 font-mono text-xs">${o.order_number}</td>
@@ -329,18 +489,58 @@
           <td class="py-2 pr-3 text-emerald-400 font-semibold">+${o.produced_qty} ${o.unit}</td>
           <td class="py-2 pr-3 text-rose-400">${o.defect_qty} ${o.unit}</td>
           <td class="py-2 text-slate-400 text-xs">${o.completed_at}</td>
-        </tr>`).join("") || '<tr><td colspan="5" class="py-4 text-center text-slate-500">Partiyalar mavjud emas</td></tr>';
+        </tr>`).join("") || `<tr><td colspan="5" class="py-4 text-center text-slate-500">Partiyalar mavjud emas</td></tr>`;
 
         document.getElementById("empTable").innerHTML = data.employees.map(e => `<tr>
           <td class="py-2.5 pr-3 font-medium">${e.full_name}<div class="text-xs text-slate-500">${e.phone}</div></td>
           <td class="py-2.5 pr-3 text-xs uppercase text-slate-300">${e.role}</td>
-          <td class="py-2.5 pr-3">${e.check_in ? '<span class="text-emerald-400 font-semibold">' + e.check_in + '</span>' : '<span class="text-slate-500">—</span>'}</td>
-          <td class="py-2.5 pr-3">${e.check_out ? '<span class="text-sky-400 font-semibold">' + e.check_out + '</span>' : '<span class="text-slate-500">—</span>'}</td>
+          <td class="py-2.5 pr-3">${e.check_in ? `<span class="text-emerald-400 font-semibold">${e.check_in}</span>` : `<span class="text-slate-500">—</span>`}</td>
+          <td class="py-2.5 pr-3">${e.check_out ? `<span class="text-sky-400 font-semibold">${e.check_out}</span>` : `<span class="text-slate-500">—</span>`}</td>
           <td class="py-2.5 text-xs">${e.base_rate.toLocaleString()} (${e.salary_type})</td>
         </tr>`).join("");
       } catch (err) {
         showErr(err.message);
       }
+    }
+
+    async function submitSell() {
+      try {
+        const res = await api("/api/sell", "POST", {
+          item_id: document.getElementById("sellItem").value,
+          quantity: document.getElementById("sellQty").value,
+          unit_price: document.getElementById("sellPrice").value,
+          customer_name: document.getElementById("sellCustomer").value,
+          payment_type: document.getElementById("sellPayType").value,
+        });
+        alert("Sotuv saqlandi (" + res.sale_number + ")! Sof foyda: " + fmt(res.profit_amount));
+        document.getElementById("sellQty").value = "";
+        document.getElementById("sellPrice").value = "";
+        document.getElementById("sellCustomer").value = "";
+        loadData();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function submitExpense() {
+      try {
+        await api("/api/expense", "POST", {
+          tx_type: document.getElementById("expType").value,
+          category: document.getElementById("expCategory").value,
+          payment_method: document.getElementById("expMethod").value,
+          amount: document.getElementById("expAmount").value,
+          description: document.getElementById("expDesc").value,
+        });
+        document.getElementById("expAmount").value = "";
+        document.getElementById("expDesc").value = "";
+        loadData();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function payDebt(saleId) {
+      if (!confirm("Mijoz qarzini to‘liq yopib, kassaga kirim qilaymi?")) return;
+      try {
+        await api("/api/pay-debt", "POST", { sale_id: saleId, payment_method: "naqd" });
+        loadData();
+      } catch (e) { alert(e.message); }
     }
 
     async function submitStockIn() {
