@@ -52,6 +52,10 @@ ALLOWED_SETTINGS = {
     "office_lat",
     "office_lon",
     "office_radius_m",
+    "work_start",
+    "work_end",
+    "late_grace_min",
+    "max_accuracy_m",
     "daily_report_time",
     "tax_enabled",
     "tax_label",
@@ -570,7 +574,23 @@ async def init_db():
             """
         )
 
+        await conn.execute(
+            """
+            ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS in_dist DOUBLE PRECISION;
+            ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS out_dist DOUBLE PRECISION;
+            ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS in_acc DOUBLE PRECISION;
+            ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS out_acc DOUBLE PRECISION;
+            ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS late_minutes INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS early_minutes INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS flags TEXT NOT NULL DEFAULT '';
+            """
+        )
+
         defaults = {
+            "work_start": "",
+            "work_end": "",
+            "late_grace_min": "10",
+            "max_accuracy_m": "150",
             "company_name": "Osytems",
             "company_tagline": "ERP Boshqaruv Tizimi",
             "admin_name": "Rahbar (Admin)",
@@ -1219,6 +1239,65 @@ async def cmd_list_sessions(message: types.Message):
     await message.answer("\n".join(lines), parse_mode="HTML")
 
 
+# --- GPS DAVOMAT ---
+def parse_coord(val, lo: float, hi: float):
+    """'41,2995' yoki '41.2995' ni float qiladi. Bo'sh bo'lsa None, noto'g'ri bo'lsa ValueError."""
+    txt = str(val or "").strip().replace(",", ".")
+    if not txt:
+        return None
+    f = float(txt)
+    if not (lo <= f <= hi):
+        raise ValueError("range")
+    return f
+
+
+def parse_hhmm(val):
+    """'09:00' -> daqiqa (540). Bo'sh yoki noto'g'ri bo'lsa None."""
+    try:
+        h, m = str(val or "").strip().split(":")
+        h, m = int(h), int(m)
+        if 0 <= h < 24 and 0 <= m < 60:
+            return h * 60 + m
+    except Exception:
+        pass
+    return None
+
+
+def _num(val, default: float, lo: float, hi: float) -> float:
+    try:
+        f = float(str(val or "").strip().replace(",", "."))
+    except ValueError:
+        return default
+    return min(max(f, lo), hi)
+
+
+async def get_office_cfg(conn) -> dict:
+    cfg = await get_settings_map(conn)
+    try:
+        lat = parse_coord(cfg.get("office_lat"), -90, 90)
+        lon = parse_coord(cfg.get("office_lon"), -180, 180)
+    except ValueError:
+        lat = lon = None
+    if lat is None or lon is None:
+        lat = lon = None
+    return {
+        "lat": lat,
+        "lon": lon,
+        "radius": _num(cfg.get("office_radius_m"), 200.0, 20.0, 5000.0),
+        "work_start": parse_hhmm(cfg.get("work_start")),
+        "work_end": parse_hhmm(cfg.get("work_end")),
+        "grace": int(_num(cfg.get("late_grace_min"), 10, 0, 180)),
+        "max_acc": _num(cfg.get("max_accuracy_m"), 150.0, 20.0, 2000.0),
+    }
+
+
+def _add_flag(flags: str, flag: str) -> str:
+    items = [f for f in (flags or "").split(",") if f]
+    if flag not in items:
+        items.append(flag)
+    return ",".join(items)
+
+
 @dp.message(F.text.in_({"📍 Ishga keldim", "🏁 Ishdan ketdim"}))
 async def ask_attendance_location(message: types.Message):
     emp = await get_employee(message.from_user.id)
@@ -1232,7 +1311,30 @@ async def ask_attendance_location(message: types.Message):
         ],
         resize_keyboard=True,
     )
-    await message.answer("📍 Davomat uchun pastdagi GPS tugmasini bosing:", reply_markup=loc_kb)
+    await message.answer(
+        "📍 Pastdagi tugma orqali <b>hozirgi joylashuvingizni</b> yuboring.\n"
+        "<i>Telefoningizda GPS yoqilgan bo'lsin. Xaritadan qo'lda joy tanlash qabul qilinmaydi.</i>",
+        reply_markup=loc_kb,
+        parse_mode="HTML",
+    )
+
+
+@dp.message(Command("ofis_joyi"))
+async def set_office_cmd(message: types.Message):
+    if message.from_user.id != ADMIN_ID:
+        return
+    _pending_att_action[message.from_user.id] = "set_office"
+    loc_kb = ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="📡 Ofis joylashuvini yuborish", request_location=True)],
+            [KeyboardButton(text="🔙 Bekor qilish")],
+        ],
+        resize_keyboard=True,
+    )
+    await message.answer(
+        "🏢 Ofis (ishxona) ichida turib pastdagi tugmani bosing. Shu nuqta davomat markazi bo'ladi.",
+        reply_markup=loc_kb,
+    )
 
 
 @dp.message(F.text == "🔙 Bekor qilish")
@@ -1243,86 +1345,190 @@ async def cancel_location(message: types.Message):
     await message.answer("Bekor qilindi.", reply_markup=build_main_keyboard(message.from_user.id, role))
 
 
-@dp.message(F.location)
-async def handle_attendance_location(message: types.Message):
+async def _process_attendance_location(message: types.Message):
     uid = message.from_user.id
+    pending = _pending_att_action.pop(uid, None)
+    loc = message.location
+    lat, lon = loc.latitude, loc.longitude
+    acc = getattr(loc, "horizontal_accuracy", None)
+
+    # Admin: ofis nuqtasini belgilash
+    if pending == "set_office" and uid == ADMIN_ID:
+        async with pool.acquire() as conn:
+            await set_setting(conn, "office_lat", f"{lat:.7f}")
+            await set_setting(conn, "office_lon", f"{lon:.7f}")
+        emp = await get_employee(uid)
+        await message.answer(
+            f"✅ Ofis joylashuvi saqlandi.\n<code>{lat:.6f}, {lon:.6f}</code>\n"
+            "Radiusni veb-panel → Sozlamalar bo'limida o'zgartirishingiz mumkin.",
+            parse_mode="HTML",
+            reply_markup=build_main_keyboard(uid, emp["role"] if emp else "admin"),
+        )
+        return
+
     emp = await get_employee(uid)
     if not emp:
         return
-    action = _pending_att_action.pop(uid, "in")
     kb = build_main_keyboard(uid, emp["role"])
-    lat, lon = message.location.latitude, message.location.longitude
+
+    # Eski yoki boshqadan uzatilgan joylashuvni qabul qilmaymiz
+    if getattr(message, "forward_origin", None) or getattr(message, "forward_date", None):
+        await message.answer("🚫 Uzatilgan (forward) joylashuv qabul qilinmaydi. GPS tugmasidan foydalaning.", reply_markup=kb)
+        return
+    msg_dt = message.date
+    if msg_dt is not None:
+        if msg_dt.tzinfo is None:
+            msg_dt = msg_dt.replace(tzinfo=timezone.utc)
+        if (datetime.now(timezone.utc) - msg_dt).total_seconds() > 180:
+            await message.answer("⏱ Joylashuv eskirgan. Iltimos, qaytadan yuboring.", reply_markup=kb)
+            return
+
+    flags = ""
+    if acc is None:
+        flags = _add_flag(flags, "no_accuracy")  # qo'lda tanlangan nuqtalarda odatda aniqlik bo'lmaydi
+    if getattr(loc, "live_period", None):
+        flags = _add_flag(flags, "live")
 
     async with pool.acquire() as conn:
-        cfg = await get_settings_map(conn)
-        off_lat_s = cfg.get("office_lat", "").strip()
-        off_lon_s = cfg.get("office_lon", "").strip()
-        rad_m = float(cfg.get("office_radius_m", "200") or 200)
+        office = await get_office_cfg(conn)
+        if office["lat"] is None:
+            await message.answer(
+                "⚙️ Ofis joylashuvi hali sozlanmagan. Admin bilan bog'laning.",
+                reply_markup=kb,
+            )
+            if ADMIN_ID:
+                await notify_admin_bg("⚙️ Davomat ishlamayapti: ofis joylashuvi sozlanmagan. Botga /ofis_joyi buyrug'ini yuboring.")
+            return
 
-        if off_lat_s and off_lon_s:
-            dist = haversine_meters(lat, lon, float(off_lat_s), float(off_lon_s))
-            if dist > rad_m:
-                await message.answer(
-                    f"🚫 <b>Ishxona hududidan tashqaridasiz!</b>\nMasofa: <b>{dist:.0f} m</b> (ruxsat: {rad_m:.0f} m).",
-                    reply_markup=kb,
-                    parse_mode="HTML",
-                )
-                return
+        if acc is not None and acc > office["max_acc"]:
+            await message.answer(
+                f"📡 GPS aniqligi past (±{acc:.0f} m). Ochiq joyga chiqib, GPS'ni yoqib qayta urining.",
+                reply_markup=kb,
+            )
+            return
+
+        dist = haversine_meters(lat, lon, office["lat"], office["lon"])
+        tol = min(acc or 0.0, 50.0)
+        if dist - tol > office["radius"]:
+            await message.answer(
+                f"🚫 <b>Ishxona hududidan tashqaridasiz!</b>\nMasofa: <b>{dist:.0f} m</b> (ruxsat: {office['radius']:.0f} m).",
+                reply_markup=kb,
+                parse_mode="HTML",
+            )
+            return
 
         now_local = uz_now()
         today_d = now_local.date()
         now_naive = now_local.replace(tzinfo=None)
-        row = await conn.fetchrow(
-            "SELECT * FROM attendance_logs WHERE employee_id = $1 AND work_date = $2",
+        now_min = now_local.hour * 60 + now_local.minute
+
+        open_row = await conn.fetchrow(
+            """
+            SELECT * FROM attendance_logs
+            WHERE employee_id = $1 AND check_in IS NOT NULL AND check_out IS NULL AND check_in > $2
+            ORDER BY check_in DESC LIMIT 1
+            """,
             emp["id"],
-            today_d,
+            now_naive - timedelta(hours=20),
         )
+        action = pending or ("out" if open_row else "in")
 
         if action == "in":
-            if row and row["check_in"]:
+            if open_row:
                 await message.answer(
-                    f"ℹ️ Siz bugun soat <b>{row['check_in'].strftime('%H:%M')}</b> da kelganingizni belgilagansiz.",
+                    f"ℹ️ Siz soat <b>{open_row['check_in'].strftime('%H:%M')}</b> dan beri ishdasiz. Ketayotganda «🏁 Ishdan ketdim» tugmasini bosing.",
                     reply_markup=kb,
                     parse_mode="HTML",
                 )
                 return
+            today_row = await conn.fetchrow(
+                "SELECT * FROM attendance_logs WHERE employee_id = $1 AND work_date = $2", emp["id"], today_d
+            )
+            if today_row and today_row["check_in"]:
+                await message.answer(
+                    f"ℹ️ Bugun siz soat <b>{today_row['check_in'].strftime('%H:%M')}</b> da kelganingizni va "
+                    f"<b>{today_row['check_out'].strftime('%H:%M') if today_row['check_out'] else '—'}</b> da ketganingizni belgilagansiz.",
+                    reply_markup=kb,
+                    parse_mode="HTML",
+                )
+                return
+            late = 0
+            if office["work_start"] is not None and now_min - office["work_start"] > office["grace"]:
+                late = now_min - office["work_start"]
             await conn.execute(
                 """
-                INSERT INTO attendance_logs (employee_id, work_date, check_in, in_lat, in_lon)
-                VALUES ($1, $2, $3, $4, $5)
+                INSERT INTO attendance_logs (employee_id, work_date, check_in, in_lat, in_lon, in_dist, in_acc, late_minutes, flags)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
                 ON CONFLICT (employee_id, work_date)
-                DO UPDATE SET check_in = $3, in_lat = $4, in_lon = $5
+                DO UPDATE SET check_in = EXCLUDED.check_in, in_lat = EXCLUDED.in_lat, in_lon = EXCLUDED.in_lon,
+                              in_dist = EXCLUDED.in_dist, in_acc = EXCLUDED.in_acc,
+                              late_minutes = EXCLUDED.late_minutes, flags = EXCLUDED.flags
                 """,
-                emp["id"],
-                today_d,
-                now_naive,
-                lat,
-                lon,
+                emp["id"], today_d, now_naive, lat, lon, dist, acc, late, flags,
             )
+            late_txt = f"\n⏰ Kechikish: <b>{late} daqiqa</b>" if late else "\n👍 O'z vaqtida!"
             await message.answer(
-                f"✅ <b>Ishga kelganingiz qayd etildi!</b>\n🕒 Vaqt: <b>{now_local.strftime('%H:%M')}</b>",
+                f"✅ <b>Ishga kelganingiz qayd etildi!</b>\n🕒 {now_local.strftime('%H:%M')} · 📏 ofisdan {dist:.0f} m{late_txt}",
                 reply_markup=kb,
                 parse_mode="HTML",
             )
+            if flags:
+                await notify_managers(
+                    f"⚠️ <b>{emp['full_name']}</b> davomati shubhali belgilandi (aniqlik ma'lumoti yo'q — joy qo'lda tanlangan bo'lishi mumkin).",
+                    conn,
+                )
         else:
-            if not row or not row["check_in"]:
-                await message.answer("⚠️ Avval «📍 Ishga keldim» tugmasini bosing.", reply_markup=kb)
+            if not open_row:
+                today_row = await conn.fetchrow(
+                    "SELECT * FROM attendance_logs WHERE employee_id = $1 AND work_date = $2", emp["id"], today_d
+                )
+                if today_row and today_row["check_out"]:
+                    await message.answer(
+                        f"ℹ️ Siz bugun soat <b>{today_row['check_out'].strftime('%H:%M')}</b> da ketganingizni belgilagansiz.",
+                        reply_markup=kb,
+                        parse_mode="HTML",
+                    )
+                else:
+                    await message.answer("⚠️ Avval «📍 Ishga keldim» tugmasini bosing.", reply_markup=kb)
                 return
-            mins = max(1, int((now_naive - row["check_in"]).total_seconds() // 60))
+            mins = max(1, int((now_naive - open_row["check_in"]).total_seconds() // 60))
+            early = 0
+            if (
+                office["work_end"] is not None
+                and open_row["work_date"] == today_d
+                and now_min < office["work_end"]
+            ):
+                early = office["work_end"] - now_min
             await conn.execute(
-                "UPDATE attendance_logs SET check_out = $1, worked_minutes = $2, out_lat = $3, out_lon = $4 WHERE id = $5",
-                now_naive,
-                mins,
-                lat,
-                lon,
-                row["id"],
+                """
+                UPDATE attendance_logs
+                SET check_out = $1, worked_minutes = $2, out_lat = $3, out_lon = $4,
+                    out_dist = $5, out_acc = $6, early_minutes = $7, flags = $8
+                WHERE id = $9
+                """,
+                now_naive, mins, lat, lon, dist, acc, early,
+                _add_flag(open_row["flags"] or "", flags) if flags else (open_row["flags"] or ""),
+                open_row["id"],
             )
             hrs, rem_m = divmod(mins, 60)
+            early_txt = f"\n⚠️ Ish vaqti tugashidan {early} daqiqa oldin ketdingiz." if early else ""
             await message.answer(
-                f"🏁 <b>Ishdan ketganingiz qayd etildi!</b>\n🕒 {now_local.strftime('%H:%M')} · ⏱ {hrs} soat {rem_m} daq",
+                f"🏁 <b>Ishdan ketganingiz qayd etildi!</b>\n🕒 {now_local.strftime('%H:%M')} · ⏱ {hrs} soat {rem_m} daq{early_txt}",
                 reply_markup=kb,
                 parse_mode="HTML",
             )
+
+
+@dp.message(F.location)
+async def handle_attendance_location(message: types.Message):
+    try:
+        await _process_attendance_location(message)
+    except Exception:
+        logger.exception("Davomat xatosi")
+        try:
+            await message.answer("⚠️ Davomatni qayd etishda xatolik yuz berdi. Birozdan so'ng qayta urinib ko'ring.")
+        except Exception:
+            pass
 
 
 @dp.message(Command("hisobot_vaqti"))
@@ -2179,6 +2385,23 @@ async def api_update_settings(request: web.Request):
                     val = "inclusive"
                 elif k == "default_theme" and val not in ("light", "dark", "glass"):
                     val = "glass"
+                elif k in ("office_lat", "office_lon"):
+                    if val:
+                        try:
+                            lim = 90 if k == "office_lat" else 180
+                            val = f"{parse_coord(val, -lim, lim):.7f}"
+                        except ValueError:
+                            return json_err("Koordinata noto'g'ri. Masalan: 41.311081 (nuqta bilan, raqamlarda).", 400)
+                elif k == "office_radius_m":
+                    r = _num(val, 200.0, 20.0, 5000.0)
+                    val = str(int(r))
+                elif k in ("work_start", "work_end"):
+                    if val and parse_hhmm(val) is None:
+                        return json_err("Ish vaqti SS:DD ko'rinishida bo'lsin. Masalan: 09:00", 400)
+                elif k == "late_grace_min":
+                    val = str(int(_num(val, 10, 0, 180)))
+                elif k == "max_accuracy_m":
+                    val = str(int(_num(val, 150, 20, 2000)))
                 await set_setting(conn, k, val)
         return json_ok({"ok": True})
     except Exception as e:
@@ -2210,7 +2433,7 @@ async def api_overview(request: web.Request):
         employees = await conn.fetch(
             """
             SELECT e.id, e.full_name, e.phone, e.telegram_id, e.role, e.salary_type, e.base_rate,
-                   a.check_in, a.check_out, a.worked_minutes
+                   a.check_in, a.check_out, a.worked_minutes, a.late_minutes, a.early_minutes, a.flags, a.in_dist
             FROM employees e
             LEFT JOIN attendance_logs a ON e.id = a.employee_id AND a.work_date = $1
             WHERE e.is_active = TRUE
@@ -2459,6 +2682,10 @@ async def api_overview(request: web.Request):
                 "office_lat": cfg.get("office_lat", ""),
                 "office_lon": cfg.get("office_lon", ""),
                 "office_radius_m": cfg.get("office_radius_m", "200"),
+                "work_start": cfg.get("work_start", ""),
+                "work_end": cfg.get("work_end", ""),
+                "late_grace_min": cfg.get("late_grace_min", "10"),
+                "max_accuracy_m": cfg.get("max_accuracy_m", "150"),
                 "daily_report_time": cfg.get("daily_report_time", "20:00"),
                 "tax_enabled": is_true(cfg.get("tax_enabled")),
                 "tax_label": cfg.get("tax_label", "QQS"),
@@ -2485,6 +2712,10 @@ async def api_overview(request: web.Request):
                     "check_in": e["check_in"].strftime("%H:%M") if e["check_in"] else None,
                     "check_out": e["check_out"].strftime("%H:%M") if e["check_out"] else None,
                     "worked_minutes": e["worked_minutes"] or 0,
+                    "late_minutes": e["late_minutes"] or 0,
+                    "early_minutes": e["early_minutes"] or 0,
+                    "att_flags": e["flags"] or "",
+                    "in_dist": round(e["in_dist"]) if e["in_dist"] is not None else None,
                 }
                 for e in employees
             ],
@@ -3614,6 +3845,111 @@ async def api_send_daily_report(request: web.Request):
 
 
 # --- SERVER ISHGA TUSHIRISH ---
+async def api_attendance(request: web.Request):
+    if not await get_active_session(request):
+        return json_err("Ruxsat yo'q.", 401)
+    try:
+        month = request.query.get("month") or uz_now().strftime("%Y-%m")
+        y_str, m_str = month.split("-")
+        year_i, month_i = int(y_str), int(m_str)
+        start_d = date(year_i, month_i, 1)
+        end_d = date(year_i + 1, 1, 1) if month_i == 12 else date(year_i, month_i + 1, 1)
+        today_d = uz_now().date()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT a.*, e.full_name FROM attendance_logs a
+                JOIN employees e ON e.id = a.employee_id
+                WHERE a.work_date >= $1 AND a.work_date < $2
+                ORDER BY a.work_date DESC, a.check_in DESC NULLS LAST
+                """,
+                start_d,
+                end_d,
+            )
+        out, summ = [], {}
+        for r in rows:
+            forgot = bool(r["check_in"] and not r["check_out"] and r["work_date"] < today_d)
+            out.append(
+                {
+                    "id": r["id"],
+                    "employee_id": r["employee_id"],
+                    "full_name": r["full_name"],
+                    "work_date": r["work_date"].isoformat(),
+                    "check_in": r["check_in"].strftime("%H:%M") if r["check_in"] else None,
+                    "check_out": r["check_out"].strftime("%H:%M") if r["check_out"] else None,
+                    "worked_minutes": r["worked_minutes"] or 0,
+                    "late_minutes": r["late_minutes"] or 0,
+                    "early_minutes": r["early_minutes"] or 0,
+                    "in_dist": round(r["in_dist"]) if r["in_dist"] is not None else None,
+                    "flags": r["flags"] or "",
+                    "forgot": forgot,
+                }
+            )
+            sm = summ.setdefault(
+                r["employee_id"],
+                {"employee_id": r["employee_id"], "full_name": r["full_name"], "days": 0, "minutes": 0, "late_days": 0, "late_minutes": 0, "forgot": 0},
+            )
+            if r["check_in"]:
+                sm["days"] += 1
+            sm["minutes"] += r["worked_minutes"] or 0
+            if (r["late_minutes"] or 0) > 0:
+                sm["late_days"] += 1
+                sm["late_minutes"] += r["late_minutes"]
+            if forgot:
+                sm["forgot"] += 1
+        return json_ok({"ok": True, "month": month, "rows": out, "summary": list(summ.values())})
+    except Exception as e:
+        msg, code = friendly_error(e)
+        return json_err(msg, code)
+
+
+async def api_attendance_fix(request: web.Request):
+    """Admin davomatni qo'lda tuzatadi (unutilgan 'ketdim', xato vaqt va h.k.)."""
+    if not await get_active_session(request):
+        return json_err("Ruxsat yo'q.", 401)
+    try:
+        data = await request.json()
+        emp_id = int(data.get("employee_id"))
+        work_d = date.fromisoformat(str(data.get("work_date", "")).strip())
+        in_min = parse_hhmm(data.get("check_in"))
+        out_min = parse_hhmm(data.get("check_out"))
+        async with pool.acquire() as conn:
+            if in_min is None:
+                await conn.execute("DELETE FROM attendance_logs WHERE employee_id = $1 AND work_date = $2", emp_id, work_d)
+                return json_ok({"ok": True, "message": "Davomat yozuvi o'chirildi."})
+            ci = datetime.combine(work_d, datetime.min.time()) + timedelta(minutes=in_min)
+            co, mins = None, 0
+            if out_min is not None:
+                co = datetime.combine(work_d, datetime.min.time()) + timedelta(minutes=out_min)
+                if co <= ci:
+                    co += timedelta(days=1)  # tungi smena
+                mins = max(1, int((co - ci).total_seconds() // 60))
+            cfg_off = await get_office_cfg(conn)
+            late = 0
+            if cfg_off["work_start"] is not None and in_min - cfg_off["work_start"] > cfg_off["grace"]:
+                late = in_min - cfg_off["work_start"]
+            old = await conn.fetchval(
+                "SELECT flags FROM attendance_logs WHERE employee_id = $1 AND work_date = $2", emp_id, work_d
+            )
+            await conn.execute(
+                """
+                INSERT INTO attendance_logs (employee_id, work_date, check_in, check_out, worked_minutes, late_minutes, flags)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)
+                ON CONFLICT (employee_id, work_date)
+                DO UPDATE SET check_in = EXCLUDED.check_in, check_out = EXCLUDED.check_out,
+                              worked_minutes = EXCLUDED.worked_minutes, late_minutes = EXCLUDED.late_minutes,
+                              flags = EXCLUDED.flags
+                """,
+                emp_id, work_d, ci, co, mins, late, _add_flag(old or "", "manual"),
+            )
+        return json_ok({"ok": True, "message": "Davomat saqlandi."})
+    except (ValueError, TypeError):
+        return json_err("Ma'lumotlar noto'g'ri (xodim, sana yoki vaqt).", 400)
+    except Exception as e:
+        msg, code = friendly_error(e)
+        return json_err(msg, code)
+
+
 def build_web_app() -> web.Application:
     app = web.Application(client_max_size=2 * 1024 * 1024)
     app.router.add_get("/health", api_health)
@@ -3658,6 +3994,8 @@ def build_web_app() -> web.Application:
     app.router.add_delete("/api/cash/{id}", api_delete_cash)
     app.router.add_post("/api/pay-debt", api_pay_debt)
 
+    app.router.add_get("/api/attendance", api_attendance)
+    app.router.add_post("/api/attendance/fix", api_attendance_fix)
     app.router.add_post("/api/payroll/tx", api_payroll_tx)
     app.router.add_delete("/api/payroll/tx/{id}", api_delete_payroll_tx)
     app.router.add_post("/api/send-daily-report", api_send_daily_report)

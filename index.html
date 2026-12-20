@@ -6,9 +6,6 @@
   <title>ERP Boshqaruv Tizimi</title>
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#2563eb" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <style>
     :root {
       --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -563,6 +560,153 @@
       }
       .mobile-nav button.active { background: var(--primary-soft); color: var(--primary); }
       #toast-wrap { top: 10px; left: 12px; right: 12px; max-width: none; }
+    }
+
+    /* ================= iOS "LIQUID GLASS" v2 ================= */
+    :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter', 'Segoe UI', system-ui, sans-serif;
+      --font-head: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
+    }
+    [data-theme="glass"] {
+      --primary: #0a84ff;
+      --primary-hover: #0071e3;
+      --primary-soft: rgba(10, 132, 255, 0.14);
+      --ok: #1f9d43;
+      --ok-soft: rgba(48, 209, 88, 0.18);
+      --warn: #b86e00;
+      --warn-soft: rgba(255, 159, 10, 0.20);
+      --danger: #d70015;
+      --danger-soft: rgba(255, 69, 58, 0.14);
+      --radius-sm: 13px;
+      --radius: 24px;
+      --radius-lg: 30px;
+      --bg: #e8edf7;
+      --bg-mesh:
+        radial-gradient(60% 50% at 12% 8%, rgba(10, 132, 255, 0.42), transparent 70%),
+        radial-gradient(55% 45% at 92% 6%, rgba(191, 90, 242, 0.34), transparent 70%),
+        radial-gradient(60% 50% at 88% 92%, rgba(48, 209, 88, 0.30), transparent 70%),
+        radial-gradient(55% 50% at 10% 94%, rgba(255, 159, 10, 0.26), transparent 70%);
+      --surface: rgba(255, 255, 255, 0.52);
+      --surface-solid: rgba(255, 255, 255, 0.82);
+      --surface-2: rgba(255, 255, 255, 0.40);
+      --border: rgba(255, 255, 255, 0.62);
+      --border-strong: rgba(60, 60, 67, 0.16);
+      --text: #1c1c1e;
+      --text-2: #3a3a3c;
+      --muted: #6c6c70;
+      --blur: 34px;
+      --shadow: 0 1px 1px rgba(0, 0, 0, 0.04), 0 14px 34px -14px rgba(31, 41, 80, 0.20);
+      --shadow-lg: 0 30px 70px -18px rgba(31, 41, 80, 0.38);
+      --inset: inset 0 1.5px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(255, 255, 255, 0.35), inset 0 0 0 0.5px rgba(255, 255, 255, 0.55);
+    }
+    [data-theme="glass"] body { letter-spacing: -0.011em; -webkit-font-smoothing: antialiased; }
+    [data-theme="glass"] h1, [data-theme="glass"] h2, [data-theme="glass"] h3 { letter-spacing: -0.03em; font-weight: 700; }
+    [data-theme="glass"] .topbar-title h1 { font-size: 24px; font-weight: 800; }
+
+    [data-theme="glass"] .card,
+    [data-theme="glass"] .sidebar,
+    [data-theme="glass"] .topbar,
+    [data-theme="glass"] .modal-card,
+    [data-theme="glass"] .sheet-card,
+    [data-theme="glass"] .login-box,
+    [data-theme="glass"] .toast {
+      backdrop-filter: blur(var(--blur)) saturate(190%) brightness(1.04);
+      -webkit-backdrop-filter: blur(var(--blur)) saturate(190%) brightness(1.04);
+    }
+    [data-theme="glass"] .card {
+      border-radius: var(--radius);
+      border: 0.5px solid var(--border);
+      box-shadow: var(--shadow), var(--inset);
+      position: relative;
+    }
+    [data-theme="glass"] .card::before {   /* yuqoridan tushayotgan shisha yaltirashi */
+      content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 38%);
+      opacity: 0.55;
+    }
+    [data-theme="glass"] .card > * { position: relative; }
+    [data-theme="glass"] .sidebar { margin: 12px; bottom: 12px; top: 12px; left: 0; border-radius: 28px; border: 0.5px solid var(--border); }
+    [data-theme="glass"] .main-wrap { margin-left: calc(var(--sidebar-w) + 12px); }
+    [data-theme="glass"] .topbar { background: rgba(255, 255, 255, 0.38); border-bottom: 0.5px solid rgba(255, 255, 255, 0.6); }
+    [data-theme="glass"] .modal-card, [data-theme="glass"] .sheet-card { background: rgba(255, 255, 255, 0.78); border: 0.5px solid rgba(255, 255, 255, 0.8); box-shadow: var(--shadow-lg), var(--inset); }
+    [data-theme="glass"] .modal-backdrop, [data-theme="glass"] .sheet-backdrop { background: rgba(20, 24, 40, 0.28); backdrop-filter: blur(10px) saturate(140%); -webkit-backdrop-filter: blur(10px) saturate(140%); }
+
+    /* Tugmalar: iOS "pill" */
+    [data-theme="glass"] button, [data-theme="glass"] .btn { transition: transform .22s cubic-bezier(.34, 1.56, .64, 1), background .2s, box-shadow .2s, opacity .2s; }
+    [data-theme="glass"] button:active:not(:disabled) { transform: scale(0.955); }
+    [data-theme="glass"] .btn-primary {
+      border-radius: 999px;
+      background: linear-gradient(180deg, #3d9bff 0%, #0a84ff 100%);
+      box-shadow: 0 8px 20px -8px rgba(10, 132, 255, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+    [data-theme="glass"] .btn-primary:hover:not(:disabled) { background: linear-gradient(180deg, #4aa4ff 0%, #1a8cff 100%); }
+    [data-theme="glass"] .btn-soft, [data-theme="glass"] .btn-ghost, [data-theme="glass"] .btn-danger, [data-theme="glass"] .btn-ok { border-radius: 999px; }
+    [data-theme="glass"] .btn-ghost { background: rgba(255, 255, 255, 0.55); border: 0.5px solid rgba(255, 255, 255, 0.8); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9); }
+    [data-theme="glass"] .btn-lg { border-radius: 18px; min-height: 52px; }
+    [data-theme="glass"] .btn-sm { border-radius: 999px; }
+    [data-theme="glass"] .btn-icon { border-radius: 50%; }
+
+    /* Maydonlar */
+    [data-theme="glass"] input, [data-theme="glass"] select, [data-theme="glass"] textarea {
+      background: rgba(255, 255, 255, 0.58);
+      border: 0.5px solid rgba(60, 60, 67, 0.18);
+      border-radius: 14px;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+    }
+    [data-theme="glass"] input:focus, [data-theme="glass"] select:focus, [data-theme="glass"] textarea:focus {
+      border-color: var(--primary); background: rgba(255, 255, 255, 0.85);
+      box-shadow: 0 0 0 4px rgba(10, 132, 255, 0.20);
+    }
+
+    /* Navigatsiya */
+    [data-theme="glass"] .nav-item { border-radius: 14px; min-height: 42px; }
+    [data-theme="glass"] .nav-item.active {
+      background: rgba(255, 255, 255, 0.72); color: var(--primary);
+      border: 0.5px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 6px 16px -8px rgba(31, 41, 80, 0.28), inset 0 1px 0 #fff;
+    }
+    [data-theme="glass"] .subtabs {   /* iOS segmented control */
+      background: rgba(118, 118, 128, 0.16); border: 0; border-radius: 12px; box-shadow: none; padding: 3px;
+    }
+    [data-theme="glass"] .subtabs button { border-radius: 9px; min-height: 32px; color: var(--text-2); }
+    [data-theme="glass"] .subtabs button.active {
+      background: #fff; color: var(--text);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.06);
+    }
+    @media (max-width: 768px) {
+      [data-theme="glass"] .main-wrap { margin-left: 0; }
+      [data-theme="glass"] .topbar-title h1 { font-size: 20px; }
+      [data-theme="glass"] .mobile-nav {
+        left: 14px; right: 14px; border-radius: 32px; padding: 7px;
+        background: rgba(255, 255, 255, 0.50);
+        backdrop-filter: blur(34px) saturate(200%); -webkit-backdrop-filter: blur(34px) saturate(200%);
+        box-shadow: 0 18px 40px -10px rgba(31, 41, 80, 0.38), var(--inset);
+      }
+      [data-theme="glass"] .mobile-nav button { border-radius: 24px; }
+      [data-theme="glass"] .mobile-nav button.active { background: rgba(255, 255, 255, 0.85); box-shadow: 0 4px 12px -4px rgba(31, 41, 80, 0.3), inset 0 1px 0 #fff; }
+    }
+
+    /* Jadval va nishonlar */
+    [data-theme="glass"] th { border-bottom: 0.5px solid rgba(60, 60, 67, 0.2); font-size: 11px; }
+    [data-theme="glass"] td { border-bottom: 0.5px solid rgba(60, 60, 67, 0.10); }
+    [data-theme="glass"] tbody tr:hover { background: rgba(255, 255, 255, 0.45); }
+    [data-theme="glass"] .badge { padding: 4px 10px; backdrop-filter: blur(8px); }
+    [data-theme="glass"] .kpi-icon { border-radius: 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7); }
+    [data-theme="glass"] .kpi-val { font-weight: 800; letter-spacing: -0.035em; }
+
+    /* iOS switch */
+    [data-theme="glass"] .switch-track { background: rgba(120, 120, 128, 0.32); }
+    [data-theme="glass"] .switch input:checked + .switch-track { background: #30d158; }
+
+    /* Silliq paydo bo'lish */
+    @keyframes glassRise { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
+    [data-theme="glass"] #page-body > * > *, [data-theme="glass"] #page-body > .card { animation: glassRise .45s cubic-bezier(.2, .8, .2, 1) both; }
+    [data-theme="glass"] #page-body > * > *:nth-child(2) { animation-delay: .05s; }
+    [data-theme="glass"] #page-body > * > *:nth-child(3) { animation-delay: .10s; }
+    [data-theme="glass"] #page-body > * > *:nth-child(4) { animation-delay: .15s; }
+    @media (prefers-reduced-motion: reduce) { [data-theme="glass"] * { animation: none !important; transition: none !important; } }
+    @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      [data-theme="glass"] .card, [data-theme="glass"] .sidebar, [data-theme="glass"] .topbar { background: rgba(255, 255, 255, 0.92); }
     }
 
     /* Thermal Print Mode */
@@ -2124,10 +2268,11 @@
         <div class="row-between">
           <div class="subtabs">
             <button type="button" class="${sub === 'emp' ? 'active' : ''}" data-ts="emp">Xodimlar va Davomat</button>
+            <button type="button" class="${sub === 'att' ? 'active' : ''}" data-ts="att">Davomat jurnali</button>
             <button type="button" class="${sub === 'pay' ? 'active' : ''}" data-ts="pay">Oylik hisob-kitob</button>
           </div>
           <div class="row">
-            ${sub === 'pay' ? `<input type="month" id="tm-month" value="${esc(state.month)}" style="width:160px;min-height:36px;" />` : `<button type="button" class="btn-primary btn-sm" id="tm-add">${I.plus} Xodim qo'shish</button>`}
+            ${(sub === 'pay' || sub === 'att') ? `<input type="month" id="tm-month" value="${esc(state.month)}" style="width:160px;min-height:36px;" />` : `<button type="button" class="btn-primary btn-sm" id="tm-add">${I.plus} Xodim qo'shish</button>`}
           </div>
         </div>
         <div id="tm-body"></div>
@@ -2167,7 +2312,7 @@
             <td><div class="fw-600">${esc(e.full_name)}</div><div class="muted">${esc(e.phone || '—')} ${e.telegram_id ? `· TG: ${e.telegram_id}` : ''}</div></td>
             <td><span class="badge badge-primary">${esc(e.role_label)}</span></td>
             <td>${esc(SALARY_LABELS[e.salary_type] || e.salary_type)}</td>
-            <td>${e.check_in ? `<span class="badge badge-ok num">${esc(e.check_in)}${e.check_out ? ` – ${esc(e.check_out)}` : ' (ishda)'}</span>` : `<span class="muted">Kelmagan</span>`}</td>
+            <td>${e.check_in ? `<span class="badge ${e.late_minutes ? 'badge-warn' : 'badge-ok'} num">${esc(e.check_in)}${e.check_out ? ` – ${esc(e.check_out)}` : ' (ishda)'}</span>${e.late_minutes ? ` <span class="muted txt-warn">+${e.late_minutes} daq kechikdi</span>` : ''}${e.att_flags && e.att_flags.includes('no_accuracy') ? ' <span title="Joylashuv qo\'lda tanlangan bo\'lishi mumkin">⚠️</span>' : ''}` : `<span class="muted">Kelmagan</span>`}</td>
             <td class="td-right num fw-600">${money(e.base_rate)}</td>
             <td class="td-right"><button type="button" class="btn-danger btn-sm" data-edel="${e.id}" data-ename="${esc(e.full_name)}">${I.trash}</button></td>
           </tr>`).join('')}</tbody>
@@ -2176,6 +2321,50 @@
       tb.querySelectorAll('[data-edel]').forEach(b => b.onclick = () => confirmAction("Xodimni o'chirish", `${b.dataset.ename} faolsizlantirilsinmi?`, "Ha, o'chirish", async () => {
         try { await api(`/api/employees/${b.dataset.edel}`, { method: 'DELETE' }); toast("Xodim o'chirildi"); await refreshAll(true); } catch (e) { toast(e.message, 'err'); }
       }));
+    } else if (sub === 'att') {
+      tb.innerHTML = `<div class="card"><div class="empty">Yuklanmoqda…</div></div>`;
+      const hm = m => `${Math.floor(m / 60)} s ${m % 60} d`;
+      const openFix = (pre = {}) => openModal(pre.id ? 'Davomatni tuzatish' : "Qo'lda davomat qo'shish", `
+        <form id="af-form" class="stack">
+          <div class="field"><label>Xodim</label><select id="af-emp">${state.data.employees.map(e => `<option value="${e.id}" ${pre.employee_id === e.id ? 'selected' : ''}>${esc(e.full_name)}</option>`).join('')}</select></div>
+          <div class="grid-3">
+            <div class="field"><label>Sana</label><input type="date" id="af-date" value="${esc(pre.work_date || new Date().toISOString().slice(0, 10))}" required /></div>
+            <div class="field"><label>Keldi</label><input type="time" id="af-in" value="${esc(pre.check_in || '')}" /></div>
+            <div class="field"><label>Ketdi</label><input type="time" id="af-out" value="${esc(pre.check_out || '')}" /></div>
+          </div>
+          <div class="muted">«Keldi» bo'sh qolsa, shu kundagi yozuv o'chiriladi. Ketish vaqti kelishdan oldin bo'lsa, tungi smena deb hisoblanadi.</div>
+          <button type="submit" class="btn-primary btn-lg">Saqlash</button>
+        </form>`, { narrow: true, onMount: () => $('af-form').onsubmit = async ev => {
+          ev.preventDefault();
+          try {
+            const r = await api('/api/attendance/fix', { method: 'POST', body: { employee_id: Number($('af-emp').value), work_date: $('af-date').value, check_in: $('af-in').value, check_out: $('af-out').value } });
+            closeModal(); toast(r.message || 'Saqlandi'); await refreshAll(true);
+          } catch (err) { toast(err.message, 'err'); }
+        } });
+      api('/api/attendance?month=' + encodeURIComponent(state.month)).then(res => {
+        const rows = res.rows || [], sum = res.summary || [];
+        tb.innerHTML = `<div class="stack">
+          <div class="card">
+            <div class="card-head"><div class="card-title">Oy xulosasi</div><button type="button" class="btn-primary btn-sm" id="af-add">${I.plus} Qo'lda qo'shish</button></div>
+            ${sum.length ? `<div class="table-wrap"><table>
+              <thead><tr><th>Xodim</th><th class="td-right">Kun</th><th class="td-right">Ishlagan</th><th class="td-right">Kechikish</th><th class="td-right">Chiqish unutilgan</th></tr></thead>
+              <tbody>${sum.map(x => `<tr><td class="fw-600">${esc(x.full_name)}</td><td class="td-right num">${x.days}</td><td class="td-right num">${hm(x.minutes)}</td>
+                <td class="td-right num ${x.late_days ? 'txt-warn' : ''}">${x.late_days ? `${x.late_days} marta · ${x.late_minutes} daq` : '—'}</td>
+                <td class="td-right num ${x.forgot ? 'txt-danger' : ''}">${x.forgot || '—'}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">Bu oyda davomat yozuvlari yo'q.</div>`}
+          </div>
+          ${rows.length ? `<div class="card"><div class="card-title" style="margin-bottom:10px;">Kunlik jurnal</div><div class="table-wrap"><table>
+            <thead><tr><th>Sana</th><th>Xodim</th><th>Keldi</th><th>Ketdi</th><th class="td-right">Ishlagan</th><th>Holat</th><th></th></tr></thead>
+            <tbody>${rows.map((r, i) => `<tr>
+              <td class="num">${esc(r.work_date)}</td><td class="fw-600">${esc(r.full_name)}</td>
+              <td class="num">${esc(r.check_in || '—')}</td><td class="num">${r.check_out ? esc(r.check_out) : (r.forgot ? '<span class="txt-danger">belgilanmagan</span>' : '—')}</td>
+              <td class="td-right num">${r.worked_minutes ? hm(r.worked_minutes) : '—'}</td>
+              <td>${r.late_minutes ? `<span class="badge badge-warn">+${r.late_minutes} daq kech</span> ` : ''}${r.early_minutes ? `<span class="badge badge-neutral">${r.early_minutes} daq erta</span> ` : ''}${r.flags.includes('manual') ? '<span class="badge badge-neutral">qo\'lda</span> ' : ''}${r.flags.includes('no_accuracy') ? '<span class="badge badge-danger">shubhali</span> ' : ''}${r.in_dist != null ? `<span class="muted">${r.in_dist} m</span>` : ''}</td>
+              <td class="td-right"><button type="button" class="btn-soft btn-sm" data-afix="${i}">Tuzatish</button></td>
+            </tr>`).join('')}</tbody></table></div></div>` : ''}
+        </div>`;
+        $('af-add').onclick = () => openFix();
+        tb.querySelectorAll('[data-afix]').forEach(b => b.onclick = () => openFix(rows[Number(b.dataset.afix)]));
+      }).catch(err => { tb.innerHTML = `<div class="card"><div class="empty">${esc(err.message)}</div></div>`; });
     } else {
       const rows = state.data.payroll;
       const txs = state.data.payroll_transactions;
@@ -2352,11 +2541,21 @@
 
       <div class="card stack">
         <div class="card-title">Telegram hisobot va GPS davomat</div>
-        <div class="grid-4" style="grid-template-columns: repeat(4, minmax(0,1fr));">
-          <div class="field"><label>Hisobot vaqti</label><input id="st-rtime" value="${esc(s.daily_report_time)}" placeholder="20:00" /></div>
-          <div class="field"><label>Ofis Lat</label><input id="st-lat" value="${esc(s.office_lat)}" placeholder="37.22..." /></div>
-          <div class="field"><label>Ofis Lon</label><input id="st-lon" value="${esc(s.office_lon)}" placeholder="67.27..." /></div>
-          <div class="field"><label>Radius (metr)</label><input id="st-rad" type="number" value="${esc(s.office_radius_m)}" /></div>
+        <div class="field" style="max-width:220px;"><label>Kunlik hisobot vaqti</label><input id="st-rtime" value="${esc(s.daily_report_time)}" placeholder="20:00" /></div>
+        <div class="muted" style="margin-top:4px;">Ofis joyini aniqlash: ofis ichida turib <b>quyidagi tugmani</b> bosing yoki Telegram botga <code>/ofis_joyi</code> deb yozing.</div>
+        <div class="grid-3">
+          <div class="field"><label>Ofis kengligi (lat)</label><input id="st-lat" inputmode="decimal" value="${esc(s.office_lat)}" placeholder="41.311081" /></div>
+          <div class="field"><label>Ofis uzunligi (lon)</label><input id="st-lon" inputmode="decimal" value="${esc(s.office_lon)}" placeholder="69.240562" /></div>
+          <div class="field"><label>Radius (metr)</label><input id="st-rad" type="number" min="20" max="5000" value="${esc(s.office_radius_m)}" /></div>
+        </div>
+        <div class="row" style="flex-wrap:wrap;">
+          <button type="button" class="btn-soft btn-sm" id="st-geo">📍 Hozirgi joyimni ofis qilish</button>
+          <a class="muted" id="st-map" target="_blank" rel="noopener" style="text-decoration:underline;">Xaritada tekshirish</a>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>Ish boshlanishi</label><input id="st-ws" value="${esc(s.work_start || '')}" placeholder="09:00" /><div class="hint">Bo'sh qoldirsangiz kechikish hisoblanmaydi</div></div>
+          <div class="field"><label>Ish tugashi</label><input id="st-we" value="${esc(s.work_end || '')}" placeholder="18:00" /></div>
+          <div class="field"><label>Kechikish imtiyozi (daq)</label><input id="st-grace" type="number" min="0" max="180" value="${esc(s.late_grace_min || '10')}" /></div>
         </div>
       </div>
 
@@ -2365,6 +2564,22 @@
       </div>
     </form>`;
 
+    const updMap = () => {
+      const la = $('st-lat').value.trim().replace(',', '.'), lo = $('st-lon').value.trim().replace(',', '.');
+      $('st-map').style.display = la && lo ? '' : 'none';
+      $('st-map').href = `https://www.google.com/maps?q=${encodeURIComponent(la + ',' + lo)}`;
+    };
+    $('st-lat').oninput = $('st-lon').oninput = updMap; updMap();
+    $('st-geo').onclick = () => {
+      if (!navigator.geolocation) return toast("Brauzer joylashuvni qo'llamaydi", 'err');
+      toast("Joylashuv aniqlanmoqda…", 'info');
+      navigator.geolocation.getCurrentPosition(pos => {
+        $('st-lat').value = pos.coords.latitude.toFixed(6);
+        $('st-lon').value = pos.coords.longitude.toFixed(6);
+        updMap();
+        toast(`Joylashuv olindi (±${Math.round(pos.coords.accuracy)} m). «Saqlash»ni bosing.`);
+      }, () => toast("Joylashuvga ruxsat bering (brauzer sozlamalari)", 'err'), { enableHighAccuracy: true, timeout: 20000 });
+    };
     $('st-tax-on').onchange = e => $('tax-fields').classList.toggle('hidden', !e.target.checked);
     $('set-form').onsubmit = async e => {
       e.preventDefault();
@@ -2391,6 +2606,9 @@
             office_lat: $('st-lat').value.trim(),
             office_lon: $('st-lon').value.trim(),
             office_radius_m: $('st-rad').value.trim(),
+            work_start: $('st-ws').value.trim(),
+            work_end: $('st-we').value.trim(),
+            late_grace_min: $('st-grace').value.trim(),
           },
         });
         toast("Sozlamalar saqlandi!");
